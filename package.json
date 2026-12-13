@@ -1,0 +1,31 @@
+{
+  "name": "obsidian-chess",
+  "private": true,
+  "version": "1.0.0",
+  "description": "High-performance chess engine in zero-allocation AssemblyScript WASM with Canvas2D renderer and real-time Stockfish 19 play and MultiPV analysis.",
+  "author": "Edison Manrique Chocce",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build:wasm": "asc assembly/index.ts --config assembly/asconfig.json --target release",
+    "build": "npm run build:wasm && vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist public/wasm/*.wasm public/wasm/*.js",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@solidjs/web": "^2.0.5",
+    "assemblyscript": "^0.28.21",
+    "solid-js": "^2.0.5",
+    "stockfish": "^19.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0"
+  }
+}

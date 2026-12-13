@@ -1,0 +1,6 @@
+{
+  "name": "Obsidian Chess",
+  "description": "High-performance chess engine in zero-allocation AssemblyScript WASM with Canvas2D board and real-time Stockfish 19 play and MultiPV analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

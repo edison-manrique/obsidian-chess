@@ -1,0 +1,23 @@
+{
+  "targets": {
+    "debug": {
+      "outFile": "../public/wasm/chess_engine.wasm",
+      "textFile": "../public/wasm/chess_engine.wat",
+      "sourceMap": true,
+      "debug": true
+    },
+    "release": {
+      "outFile": "../public/wasm/chess_engine.wasm",
+      "optimizeLevel": 3,
+      "shrinkLevel": 1,
+      "converge": true,
+      "noAssert": false
+    }
+  },
+  "options": {
+    "runtime": "stub",
+    "initialMemory": 4,
+    "maximumMemory": 8,
+    "exportRuntime": false
+  }
+}

@@ -1,0 +1,147 @@
+.titleOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 36px 48px 28px;
+  background: linear-gradient(
+    95deg,
+    rgba(11, 14, 17, 0.96) 0%,
+    rgba(11, 14, 17, 0.88) 44%,
+    rgba(11, 14, 17, 0.44) 100%
+  );
+}
+
+.titleHeroCard {
+  margin-top: auto;
+  margin-bottom: auto;
+  max-width: 470px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.brandLockup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brandTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 4vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+
+.brandLead {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  max-width: 44ch;
+}
+
+.setupGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background-color: rgba(20, 24, 31, 0.94);
+  border: 1px solid var(--border-strong);
+}
+
+.setupRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setupLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.choiceGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.choiceGrid4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.choiceBtn {
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 140ms ease;
+}
+
+.choiceBtn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.choiceBtnActive {
+  background-color: rgba(240, 185, 11, 0.16);
+  border-color: var(--accent-brass);
+  color: var(--text-primary);
+}
+
+.startButton {
+  height: 46px;
+  padding: 0 24px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-brass);
+  background-color: var(--accent-brass);
+  color: var(--accent-brass-ink);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  align-self: flex-start;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.startButton:hover {
+  background-color: var(--accent-brass-hover);
+}
+
+.startButton:active {
+  transform: translateY(1px);
+}
+
+.controlHintLine {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+@media (max-width: 720px) {
+  .titleOverlay {
+    padding: 20px;
+    background: rgba(13, 15, 20, 0.94);
+  }
+
+  .choiceGrid4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

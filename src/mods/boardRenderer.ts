@@ -1,0 +1,820 @@
+import { getQualityMeta } from './moveClassifier';
+import { PieceSpriteAtlas } from './pieceSprites';
+import {
+  algebraicToSquare,
+  BLACK_BIT,
+  BOARD_THEMES,
+  EMPTY,
+  PIECE_KING,
+  type BoardTheme,
+  type LegalMove,
+  type MoveQuality,
+  type PlayerColor,
+  type PvLine,
+} from './types';
+
+export interface BoardRenderState {
+  board: Uint8Array;
+  flipped: boolean;
+  turn: PlayerColor;
+  selectedSq: number | null;
+  legalMovesFromSelected: LegalMove[];
+  lastMove: { from: number; to: number } | null;
+  lastMoveQuality: MoveQuality;
+  checkSq: number | null;
+  themeId: string;
+  pvLines: PvLine[];
+  showArrows: boolean;
+  hintMove: { from: number; to: number } | null;
+  attackMap: Uint8Array | null;
+  showThreatMap: boolean;
+  interactive: boolean;
+}
+
+export interface BoardInteractionCallbacks {
+  onSelectSquare: (sq: number | null) => void;
+  onAttemptMove: (from: number, to: number) => void;
+}
+
+interface SlidePiece {
+  piece: number;
+  fromSq: number;
+  toSq: number;
+}
+
+interface ActiveSlideAnim {
+  pieces: SlidePiece[];
+  capturedPiece: number;
+  capturedSq: number;
+  startTime: number;
+  durationMs: number;
+}
+
+interface ImpactRing {
+  sq: number;
+  startTime: number;
+  durationMs: number;
+}
+
+interface DragState {
+  piece: number;
+  fromSq: number;
+  xCss: number;
+  yCss: number;
+  active: boolean;
+  startX: number;
+  startY: number;
+}
+
+// Zero-GC pooled particle buffer: [x, y, vx, vy, life, maxLife, size, active] * 28
+const MAX_SPARKS = 28;
+const SPARK_STRIDE = 8;
+
+export class ChessBoardRenderer {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private atlas: PieceSpriteAtlas;
+  private state: BoardRenderState;
+  private callbacks: BoardInteractionCallbacks;
+
+  private cssSize = 560;
+  private dpr = 1;
+  private resizeObserver: ResizeObserver | null = null;
+
+  private rafId: number | null = null;
+  private needsDraw = true;
+  private slideAnim: ActiveSlideAnim | null = null;
+  private impactRing: ImpactRing | null = null;
+  private drag: DragState | null = null;
+  private lastDraggedMove: { from: number; to: number } | null = null;
+  private hoverSq: number | null = null;
+  private sparks = new Float32Array(MAX_SPARKS * SPARK_STRIDE);
+  private sparkCursor = 0;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    initialState: BoardRenderState,
+    callbacks: BoardInteractionCallbacks
+  ) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) {
+      throw new Error('2D canvas context unavailable');
+    }
+    this.ctx = context;
+    this.state = {
+      ...initialState,
+      board: initialState.board.slice(),
+    };
+    this.callbacks = callbacks;
+    this.atlas = new PieceSpriteAtlas(() => this.requestFrame());
+
+    this.attachEvents();
+    this.measureAndResize();
+    this.requestFrame();
+  }
+
+  private attachEvents(): void {
+    const parent = this.canvas.parentElement ?? this.canvas;
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        this.measureAndResize();
+      });
+      this.resizeObserver.observe(parent);
+    }
+
+    this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    window.addEventListener('pointermove', this.handlePointerMove);
+    window.addEventListener('pointerup', this.handlePointerUp);
+    this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
+  }
+
+  dispose(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.atlas.dispose();
+    this.resizeObserver?.disconnect();
+    this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('pointerup', this.handlePointerUp);
+    this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
+  }
+
+  measureAndResize(): void {
+    const parent = this.canvas.parentElement;
+    const rect = parent
+      ? parent.getBoundingClientRect()
+      : this.canvas.getBoundingClientRect();
+    const rawSide = Math.floor(Math.min(rect.width || 560, rect.height || 560));
+    const alignedSide = Math.max(240, rawSide - (rawSide % 8));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+    if (this.cssSize !== alignedSide || this.dpr !== dpr) {
+      this.cssSize = alignedSide;
+      this.dpr = dpr;
+      this.canvas.style.width = `${alignedSide}px`;
+      this.canvas.style.height = `${alignedSide}px`;
+      this.canvas.width = Math.round(alignedSide * dpr);
+      this.canvas.height = Math.round(alignedSide * dpr);
+      this.atlas.ensureSize(alignedSide / 8, dpr);
+      this.needsDraw = false;
+      this.draw(performance.now());
+    }
+  }
+
+  updateState(
+    next: BoardRenderState,
+    animateSlide: boolean = false,
+    capturedBurst: boolean = false
+  ): void {
+    const prevBoard = this.state.board;
+    const prevLast = this.state.lastMove;
+    this.state = {
+      ...next,
+      board: next.board.slice(),
+    };
+
+    const isSameDragDrop =
+      this.lastDraggedMove !== null &&
+      next.lastMove !== null &&
+      this.lastDraggedMove.from === next.lastMove.from &&
+      this.lastDraggedMove.to === next.lastMove.to;
+    if (isSameDragDrop) {
+      this.lastDraggedMove = null;
+    }
+
+    if (
+      animateSlide &&
+      next.lastMove &&
+      (!prevLast || prevLast.from !== next.lastMove.from || prevLast.to !== next.lastMove.to)
+    ) {
+      const { from, to } = next.lastMove;
+      const movedPiece = next.board[to];
+      if (movedPiece !== EMPTY) {
+        const now = performance.now();
+
+        if (!isSameDragDrop) {
+          const slides: SlidePiece[] = [{ piece: movedPiece, fromSq: from, toSq: to }];
+
+          // Also animate Rook gliding smoothly during castling
+          if ((movedPiece & 7) === PIECE_KING && Math.abs((from & 7) - (to & 7)) === 2) {
+            const rank = to & 56;
+            const isKingside = (to & 7) === 6;
+            const rookFrom = rank | (isKingside ? 7 : 0);
+            const rookTo = rank | (isKingside ? 5 : 3);
+            const rookPiece = next.board[rookTo];
+            if (rookPiece !== EMPTY) {
+              slides.push({ piece: rookPiece, fromSq: rookFrom, toSq: rookTo });
+            }
+          }
+
+          let capturedPiece = prevBoard[to];
+          let capturedSq = to;
+          // Detect en passant captured pawn square if destination was previously empty
+          if (capturedBurst && capturedPiece === EMPTY) {
+            const epPawnSq = (from & 56) | (to & 7);
+            capturedPiece = prevBoard[epPawnSq];
+            capturedSq = epPawnSq;
+          }
+
+          this.slideAnim = {
+            pieces: slides,
+            capturedPiece,
+            capturedSq,
+            startTime: now,
+            durationMs: 185,
+          };
+        }
+
+        if (capturedBurst) {
+          this.impactRing = { sq: to, startTime: now, durationMs: 320 };
+          this.spawnCaptureBurst(to);
+        }
+      }
+    }
+
+    this.requestFrame();
+  }
+
+  private spawnCaptureBurst(sq: number): void {
+    const sqSize = this.cssSize / 8;
+    const { x, y } = this.squareToXY(sq);
+    const cx = x + sqSize * 0.5;
+    const cy = y + sqSize * 0.5;
+    const count = 14;
+
+    for (let i = 0; i < count; i++) {
+      const idx = this.sparkCursor * SPARK_STRIDE;
+      this.sparkCursor = (this.sparkCursor + 1) % MAX_SPARKS;
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+      const speed = 45 + Math.random() * 85;
+      this.sparks[idx + 0] = cx;
+      this.sparks[idx + 1] = cy;
+      this.sparks[idx + 2] = Math.cos(angle) * speed;
+      this.sparks[idx + 3] = Math.sin(angle) * speed;
+      this.sparks[idx + 4] = 0;
+      this.sparks[idx + 5] = 0.34;
+      this.sparks[idx + 6] = 1.6 + Math.random() * 1.8;
+      this.sparks[idx + 7] = 1;
+    }
+  }
+
+  private requestFrame(): void {
+    this.needsDraw = true;
+    if (this.rafId === null) {
+      this.rafId = requestAnimationFrame(this.tick);
+    }
+  }
+
+  private lastFrameTime = 0;
+
+  private tick = (now: number): void => {
+    this.rafId = null;
+    const dt = this.lastFrameTime ? Math.min((now - this.lastFrameTime) / 1000, 0.05) : 0.016;
+    this.lastFrameTime = now;
+
+    let keepAnimating = false;
+
+    if (this.slideAnim) {
+      if (now - this.slideAnim.startTime >= this.slideAnim.durationMs) {
+        this.slideAnim = null;
+      } else {
+        keepAnimating = true;
+      }
+    }
+
+    if (this.impactRing) {
+      if (now - this.impactRing.startTime >= this.impactRing.durationMs) {
+        this.impactRing = null;
+      } else {
+        keepAnimating = true;
+      }
+    }
+
+    for (let i = 0; i < MAX_SPARKS; i++) {
+      const idx = i * SPARK_STRIDE;
+      if (this.sparks[idx + 7] > 0) {
+        this.sparks[idx + 4] += dt;
+        if (this.sparks[idx + 4] >= this.sparks[idx + 5]) {
+          this.sparks[idx + 7] = 0;
+        } else {
+          this.sparks[idx + 0] += this.sparks[idx + 2] * dt;
+          this.sparks[idx + 1] += this.sparks[idx + 3] * dt;
+          this.sparks[idx + 2] *= 0.91;
+          this.sparks[idx + 3] *= 0.91;
+          keepAnimating = true;
+        }
+      }
+    }
+
+    if (this.drag?.active) {
+      keepAnimating = true;
+    }
+
+    if (this.needsDraw || keepAnimating) {
+      this.needsDraw = false;
+      this.draw(now);
+    }
+
+    if (keepAnimating) {
+      this.rafId = requestAnimationFrame(this.tick);
+    }
+  };
+
+  private getTheme(): BoardTheme {
+    return BOARD_THEMES.find((t) => t.id === this.state.themeId) ?? BOARD_THEMES[0];
+  }
+
+  private squareToXY(sq: number): { x: number; y: number } {
+    const file = sq & 7;
+    const rank = sq >> 3;
+    const col = this.state.flipped ? 7 - file : file;
+    const row = this.state.flipped ? rank : 7 - rank;
+    const sqSize = this.cssSize / 8;
+    return { x: col * sqSize, y: row * sqSize };
+  }
+
+  private clientToSquare(
+    clientX: number,
+    clientY: number
+  ): { sq: number; xCss: number; yCss: number } | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const xCss = clientX - rect.left;
+    const yCss = clientY - rect.top;
+    if (xCss < 0 || yCss < 0 || xCss >= rect.width || yCss >= rect.height) {
+      return null;
+    }
+    const sqCss = rect.width / 8;
+    const col = Math.floor(xCss / sqCss);
+    const row = Math.floor(yCss / sqCss);
+    const file = this.state.flipped ? 7 - col : col;
+    const rank = this.state.flipped ? row : 7 - row;
+    const sq = (rank << 3) | file;
+    if (sq < 0 || sq > 63) return null;
+    return {
+      sq,
+      xCss: (xCss / rect.width) * this.cssSize,
+      yCss: (yCss / rect.height) * this.cssSize,
+    };
+  }
+
+  private handlePointerDown = (ev: PointerEvent): void => {
+    if (!this.state.interactive || ev.button !== 0) return;
+    const hit = this.clientToSquare(ev.clientX, ev.clientY);
+    if (!hit) return;
+
+    const { sq, xCss, yCss } = hit;
+    const piece = this.state.board[sq];
+    const isFriendly =
+      piece !== EMPTY && ((piece & BLACK_BIT) !== 0 ? 1 : 0) === this.state.turn;
+
+    if (this.state.selectedSq !== null && this.state.selectedSq !== sq) {
+      const legalTarget = this.state.legalMovesFromSelected.some((m) => m.to === sq);
+      if (legalTarget) {
+        this.callbacks.onAttemptMove(this.state.selectedSq, sq);
+        return;
+      }
+    }
+
+    if (isFriendly) {
+      this.callbacks.onSelectSquare(sq);
+      this.drag = {
+        piece,
+        fromSq: sq,
+        xCss,
+        yCss,
+        active: false,
+        startX: xCss,
+        startY: yCss,
+      };
+      this.requestFrame();
+    } else {
+      this.callbacks.onSelectSquare(null);
+    }
+  };
+
+  private handlePointerMove = (ev: PointerEvent): void => {
+    const rect = this.canvas.getBoundingClientRect();
+    const xCss = ((ev.clientX - rect.left) / (rect.width || 1)) * this.cssSize;
+    const yCss = ((ev.clientY - rect.top) / (rect.height || 1)) * this.cssSize;
+
+    if (this.drag) {
+      const dist = Math.hypot(xCss - this.drag.startX, yCss - this.drag.startY);
+      if (dist > 4) {
+        this.drag.active = true;
+      }
+      this.drag.xCss = Math.max(0, Math.min(this.cssSize, xCss));
+      this.drag.yCss = Math.max(0, Math.min(this.cssSize, yCss));
+
+      const hit = this.clientToSquare(ev.clientX, ev.clientY);
+      this.hoverSq = hit ? hit.sq : null;
+      this.requestFrame();
+      return;
+    }
+
+    if (this.state.interactive) {
+      const hit = this.clientToSquare(ev.clientX, ev.clientY);
+      const nextHover = hit ? hit.sq : null;
+      if (nextHover !== this.hoverSq) {
+        this.hoverSq = nextHover;
+        this.requestFrame();
+      }
+    }
+  };
+
+  private handlePointerUp = (ev: PointerEvent): void => {
+    if (!this.drag) return;
+    const drag = this.drag;
+    this.drag = null;
+
+    if (drag.active) {
+      const hit = this.clientToSquare(ev.clientX, ev.clientY);
+      if (hit && hit.sq !== drag.fromSq) {
+        const isLegal = this.state.legalMovesFromSelected.some((m) => m.to === hit.sq);
+        if (isLegal) {
+          this.lastDraggedMove = { from: drag.fromSq, to: hit.sq };
+          this.callbacks.onAttemptMove(drag.fromSq, hit.sq);
+          return;
+        }
+      }
+    }
+    this.requestFrame();
+  };
+
+  private handlePointerLeave = (): void => {
+    if (this.hoverSq !== null) {
+      this.hoverSq = null;
+      this.requestFrame();
+    }
+  };
+
+  private draw(now: number): void {
+    const ctx = this.ctx;
+    const size = this.cssSize;
+    const sqSize = size / 8;
+    const theme = this.getTheme();
+
+    this.atlas.ensureSize(sqSize, this.dpr);
+
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+
+    // 1. Squares & Highlights
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const file = this.state.flipped ? 7 - col : col;
+        const rank = this.state.flipped ? row : 7 - row;
+        const sq = (rank << 3) | file;
+        const isLight = ((file + rank) & 1) === 1;
+        const x = col * sqSize;
+        const y = row * sqSize;
+
+        ctx.fillStyle = isLight ? theme.lightSquare : theme.darkSquare;
+        ctx.fillRect(x, y, sqSize, sqSize);
+
+        if (
+          this.state.lastMove &&
+          (this.state.lastMove.from === sq || this.state.lastMove.to === sq)
+        ) {
+          ctx.fillStyle = isLight ? theme.lastMoveLight : theme.lastMoveDark;
+          ctx.fillRect(x, y, sqSize, sqSize);
+        }
+
+        if (this.state.selectedSq === sq) {
+          ctx.fillStyle = 'rgba(240, 185, 11, 0.5)';
+          ctx.fillRect(x, y, sqSize, sqSize);
+          ctx.strokeStyle = 'rgba(240, 185, 11, 0.95)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1, y + 1, sqSize - 2, sqSize - 2);
+        }
+
+        if (this.drag?.active && this.hoverSq === sq) {
+          const isTarget = this.state.legalMovesFromSelected.some((m) => m.to === sq);
+          if (isTarget) {
+            ctx.fillStyle = 'rgba(240, 185, 11, 0.24)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+            ctx.strokeStyle = 'rgba(240, 185, 11, 0.95)';
+            ctx.lineWidth = 2.4;
+            ctx.strokeRect(x + 1.2, y + 1.2, sqSize - 2.4, sqSize - 2.4);
+          }
+        }
+
+        if (this.state.showThreatMap && this.state.attackMap) {
+          const flags = this.state.attackMap[sq];
+          if (flags === 1) {
+            ctx.fillStyle = 'rgba(79, 156, 249, 0.18)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+          } else if (flags === 2) {
+            ctx.fillStyle = 'rgba(246, 70, 93, 0.2)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+          } else if (flags === 3) {
+            ctx.fillStyle = 'rgba(240, 185, 11, 0.2)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+          }
+        }
+      }
+    }
+
+    // 2. King in Check radial glow
+    if (this.state.checkSq !== null && this.state.checkSq >= 0) {
+      const { x, y } = this.squareToXY(this.state.checkSq);
+      const cx = x + sqSize * 0.5;
+      const cy = y + sqSize * 0.5;
+      const grad = ctx.createRadialGradient(cx, cy, sqSize * 0.08, cx, cy, sqSize * 0.52);
+      grad.addColorStop(0, 'rgba(246, 70, 93, 0.85)');
+      grad.addColorStop(0.55, 'rgba(246, 70, 93, 0.42)');
+      grad.addColorStop(1, 'rgba(246, 70, 93, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, sqSize, sqSize);
+    }
+
+    // 3. Algebraic Coordinates
+    const fontPx = Math.max(10, Math.round(sqSize * 0.16));
+    ctx.font = `600 ${fontPx}px "JetBrains Mono", ui-monospace, monospace`;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+
+    for (let row = 0; row < 8; row++) {
+      const rank = this.state.flipped ? row : 7 - row;
+      const file = this.state.flipped ? 7 : 0;
+      const isLight = ((file + rank) & 1) === 1;
+      ctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
+      ctx.fillText(String(rank + 1), 4, row * sqSize + 3.5);
+    }
+
+    ctx.textBaseline = 'bottom';
+    ctx.textAlign = 'right';
+    for (let col = 0; col < 8; col++) {
+      const file = this.state.flipped ? 7 - col : col;
+      const rank = this.state.flipped ? 7 : 0;
+      const isLight = ((file + rank) & 1) === 1;
+      ctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
+      ctx.fillText(String.fromCharCode(97 + file), (col + 1) * sqSize - 4, size - 3);
+    }
+
+    // 4. Legal move dots / capture rings
+    if (this.state.selectedSq !== null && this.state.legalMovesFromSelected.length > 0) {
+      const seenTargets = new Set<number>();
+      for (const m of this.state.legalMovesFromSelected) {
+        if (seenTargets.has(m.to)) continue;
+        seenTargets.add(m.to);
+        const { x, y } = this.squareToXY(m.to);
+        const cx = x + sqSize * 0.5;
+        const cy = y + sqSize * 0.5;
+        const isOccupied = this.state.board[m.to] !== EMPTY || m.capturedPiece !== EMPTY;
+        const isHovered = this.hoverSq === m.to;
+
+        ctx.beginPath();
+        if (isOccupied) {
+          ctx.arc(cx, cy, sqSize * 0.43, 0, Math.PI * 2);
+          ctx.strokeStyle = isHovered
+            ? 'rgba(240, 185, 11, 0.85)'
+            : 'rgba(11, 14, 17, 0.36)';
+          ctx.lineWidth = Math.max(3, sqSize * 0.08);
+          ctx.stroke();
+        } else {
+          ctx.arc(cx, cy, isHovered ? sqSize * 0.19 : sqSize * 0.14, 0, Math.PI * 2);
+          ctx.fillStyle = isHovered
+            ? 'rgba(240, 185, 11, 0.72)'
+            : 'rgba(11, 14, 17, 0.28)';
+          ctx.fill();
+        }
+      }
+    }
+
+    // 5. Slide Progress & Fading Captured Piece
+    let animT = 1;
+    let easedT = 1;
+    const slidingDestSquares = new Set<number>();
+    if (this.slideAnim) {
+      animT = Math.max(0, Math.min(1, (now - this.slideAnim.startTime) / this.slideAnim.durationMs));
+      // Smooth quartic settle curve
+      easedT = 1 - Math.pow(1 - animT, 4);
+      for (const sp of this.slideAnim.pieces) {
+        slidingDestSquares.add(sp.toSq);
+      }
+
+      if (this.slideAnim.capturedPiece !== EMPTY && animT < 0.55) {
+        const capSprite = this.atlas.getSprite(this.slideAnim.capturedPiece);
+        if (capSprite) {
+          const { x, y } = this.squareToXY(this.slideAnim.capturedSq);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - animT / 0.55);
+          ctx.drawImage(capSprite, x, y, sqSize, sqSize);
+          ctx.restore();
+        }
+      }
+    }
+
+    // 6. Static Pieces
+    for (let sq = 0; sq < 64; sq++) {
+      const p = this.state.board[sq];
+      if (p === EMPTY) continue;
+      if (this.drag?.active && this.drag.fromSq === sq) continue;
+      if (slidingDestSquares.has(sq)) continue;
+
+      const sprite = this.atlas.getSprite(p);
+      if (!sprite) continue;
+      const { x, y } = this.squareToXY(sq);
+      ctx.drawImage(sprite, x, y, sqSize, sqSize);
+    }
+
+    // 7. Sliding Pieces (with gentle physical lift & grounding shadow)
+    if (this.slideAnim) {
+      const liftArc = Math.sin(Math.PI * animT);
+      const scale = 1 + 0.065 * liftArc;
+      const drawSize = sqSize * scale;
+      const offset = (drawSize - sqSize) * 0.5;
+
+      for (const sp of this.slideAnim.pieces) {
+        const sprite = this.atlas.getSprite(sp.piece);
+        if (!sprite) continue;
+        const fromXY = this.squareToXY(sp.fromSq);
+        const toXY = this.squareToXY(sp.toSq);
+        const x = fromXY.x + (toXY.x - fromXY.x) * easedT - offset;
+        const y = fromXY.y + (toXY.y - fromXY.y) * easedT - offset - liftArc * (sqSize * 0.04);
+
+        ctx.save();
+        if (liftArc > 0.05) {
+          ctx.shadowColor = `rgba(0, 0, 0, ${(0.32 * liftArc).toFixed(2)})`;
+          ctx.shadowBlur = 10 * liftArc;
+          ctx.shadowOffsetY = 5 * liftArc;
+        }
+        ctx.drawImage(sprite, x, y, drawSize, drawSize);
+        ctx.restore();
+      }
+    }
+
+    // 8. Capture Impact Ring
+    if (this.impactRing) {
+      const t = Math.max(0, Math.min(1, (now - this.impactRing.startTime) / this.impactRing.durationMs));
+      const { x, y } = this.squareToXY(this.impactRing.sq);
+      const cx = x + sqSize * 0.5;
+      const cy = y + sqSize * 0.5;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, sqSize * (0.2 + 0.32 * t), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(240, 185, 11, ${((1 - t) * 0.65).toFixed(2)})`;
+      ctx.lineWidth = Math.max(1.5, sqSize * 0.045 * (1 - t));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 9. Stockfish MultiPV & Hint Arrows
+    if (this.state.showArrows && this.state.pvLines.length > 0) {
+      for (let i = Math.min(1, this.state.pvLines.length - 1); i >= 0; i--) {
+        const line = this.state.pvLines[i];
+        const firstUci = line.pvUci[0];
+        if (!firstUci || firstUci.length < 4) continue;
+        const fromSq = algebraicToSquare(firstUci.slice(0, 2));
+        const toSq = algebraicToSquare(firstUci.slice(2, 4));
+        if (fromSq < 0 || toSq < 0) continue;
+
+        const color =
+          i === 0
+            ? 'rgba(34, 197, 94, 0.56)'
+            : 'rgba(240, 185, 11, 0.38)';
+        this.drawArrow(fromSq, toSq, sqSize, color, i === 0 ? 0.88 : 0.72);
+      }
+    }
+
+    if (this.state.hintMove) {
+      this.drawArrow(
+        this.state.hintMove.from,
+        this.state.hintMove.to,
+        sqSize,
+        'rgba(240, 185, 11, 0.9)',
+        1.0
+      );
+    }
+
+    // 10. Destination-square Move Quality Badge (Brillante !!, Genial !, etc.)
+    if (!this.slideAnim && this.state.lastMove && this.state.lastMoveQuality) {
+      const meta = getQualityMeta(this.state.lastMoveQuality);
+      if (meta && meta.id !== 'buena' && meta.id !== 'excelente') {
+        const { x, y } = this.squareToXY(this.state.lastMove.to);
+        const r = Math.max(8.5, sqSize * 0.165);
+        const bx = x + sqSize - r * 0.72;
+        const by = y + r * 0.72;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 4;
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.fillStyle = meta.color;
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = '#0B0E11';
+        ctx.stroke();
+
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = meta.textColor;
+        ctx.font = `800 ${Math.round(r * 1.08)}px "Plus Jakarta Sans", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(meta.symbol, bx, by + 0.5);
+        ctx.restore();
+      }
+    }
+
+    // 11. Capture Sparks
+    for (let i = 0; i < MAX_SPARKS; i++) {
+      const idx = i * SPARK_STRIDE;
+      if (this.sparks[idx + 7] <= 0) continue;
+      const lifeRatio = 1 - this.sparks[idx + 4] / this.sparks[idx + 5];
+      ctx.fillStyle = `rgba(240, 185, 11, ${(lifeRatio * 0.85).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(
+        this.sparks[idx + 0],
+        this.sparks[idx + 1],
+        this.sparks[idx + 6] * lifeRatio,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+
+    // 12. Actively Dragged Piece (topmost)
+    if (this.drag?.active) {
+      const sprite = this.atlas.getSprite(this.drag.piece);
+      if (sprite) {
+        const liftSize = sqSize * 1.09;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 7;
+        ctx.drawImage(
+          sprite,
+          this.drag.xCss - liftSize * 0.5,
+          this.drag.yCss - liftSize * 0.5,
+          liftSize,
+          liftSize
+        );
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  private drawArrow(
+    fromSq: number,
+    toSq: number,
+    sqSize: number,
+    color: string,
+    weightScale: number
+  ): void {
+    const ctx = this.ctx;
+    const fromXY = this.squareToXY(fromSq);
+    const toXY = this.squareToXY(toSq);
+    const x1 = fromXY.x + sqSize * 0.5;
+    const y1 = fromXY.y + sqSize * 0.5;
+    const x2 = toXY.x + sqSize * 0.5;
+    const y2 = toXY.y + sqSize * 0.5;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return;
+
+    const ux = dx / len;
+    const uy = dy / len;
+    const headLen = sqSize * 0.28 * weightScale;
+    const headWidth = sqSize * 0.2 * weightScale;
+    const shaftWidth = sqSize * 0.105 * weightScale;
+
+    const startX = x1 + ux * (sqSize * 0.18);
+    const startY = y1 + uy * (sqSize * 0.18);
+    const endX = x2 - ux * (headLen * 0.72);
+    const endY = y2 - uy * (headLen * 0.72);
+
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = shaftWidth;
+
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    const tipX = x2 - ux * (sqSize * 0.08);
+    const tipY = y2 - uy * (sqSize * 0.08);
+    const baseX = tipX - ux * headLen;
+    const baseY = tipY - uy * headLen;
+    const px = -uy;
+    const py = ux;
+
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(baseX + px * headWidth, baseY + py * headWidth);
+    ctx.lineTo(baseX - px * headWidth, baseY - py * headWidth);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
