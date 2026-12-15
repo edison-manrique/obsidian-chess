@@ -69,13 +69,61 @@ function createInitialEval(): EvalSnapshot {
   };
 }
 
+function createSeededStartEval(): EvalSnapshot {
+  return {
+    fen: START_FEN,
+    turn: COLOR_WHITE,
+    depth: 12,
+    nodes: 0,
+    nps: 0,
+    whiteCp: 25,
+    whiteMate: null,
+    lines: [
+      {
+        multipv: 1,
+        depth: 12,
+        seldepth: 14,
+        scoreCp: 25,
+        scoreMate: null,
+        nodes: 0,
+        nps: 0,
+        pvUci: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'],
+        pvSan: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'],
+      },
+      {
+        multipv: 2,
+        depth: 12,
+        seldepth: 14,
+        scoreCp: 22,
+        scoreMate: null,
+        nodes: 0,
+        nps: 0,
+        pvUci: ['d2d4', 'd7d5', 'c2c4', 'e7e6', 'b1c3'],
+        pvSan: ['d4', 'd5', 'c4', 'e6', 'Nc3'],
+      },
+      {
+        multipv: 3,
+        depth: 12,
+        seldepth: 14,
+        scoreCp: 18,
+        scoreMate: null,
+        nodes: 0,
+        nps: 0,
+        pvUci: ['g1f3', 'd7d5', 'd2d4', 'g8f6', 'c2c4'],
+        pvSan: ['Nf3', 'd5', 'd4', 'Nf6', 'c4'],
+      },
+    ],
+    searching: false,
+  };
+}
+
 function createGameStore() {
   let engine: ChessWasmEngine | null = null;
   let sanHelper: ChessWasmEngine | null = null;
   let previewEngine: ChessWasmEngine | null = null;
   const stockfish = new StockfishClient();
 
-  const evalCache = new Map<string, EvalSnapshot>();
+  const evalCache = new Map<string, EvalSnapshot>([[START_FEN, createSeededStartEval()]]);
   const MAX_EVAL_CACHE = 256;
 
   function cacheEval(key: string, snap: EvalSnapshot): void {
@@ -168,6 +216,7 @@ function createGameStore() {
         // ignore storage errors
       }
     }
+    setLastMoveFlags({ animate: false, capture: false });
     setBoardVersion((v) => v + 1);
   }
 
@@ -806,6 +855,7 @@ function createGameStore() {
 
     toggleThreatMap(): void {
       setShowThreatMap((v) => !v);
+      setLastMoveFlags({ animate: false, capture: false });
       setBoardVersion((v) => v + 1);
     },
 
@@ -822,6 +872,7 @@ function createGameStore() {
           // ignore
         }
       }
+      setLastMoveFlags({ animate: false, capture: false });
       setBoardVersion((v) => v + 1);
     },
 
@@ -842,6 +893,7 @@ function createGameStore() {
     },
 
     selectSquare(sq: number | null): void {
+      setLastMoveFlags({ animate: false, capture: false });
       setSelectedSq(sq);
     },
 
@@ -862,6 +914,7 @@ function createGameStore() {
         ((playerColor() === COLOR_WHITE && toRank === 7) ||
           (playerColor() === COLOR_BLACK && toRank === 0));
       setPremove({ from, to, promo: isPromo ? PIECE_QUEEN : 0 });
+      setLastMoveFlags({ animate: false, capture: false });
       setSelectedSq(null);
       setBoardVersion((v) => v + 1);
     },
@@ -869,6 +922,7 @@ function createGameStore() {
     clearPremove(): void {
       if (premove() !== null) {
         setPremove(null);
+        setLastMoveFlags({ animate: false, capture: false });
         setBoardVersion((v) => v + 1);
       }
     },

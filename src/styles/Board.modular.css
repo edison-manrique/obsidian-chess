@@ -189,6 +189,8 @@
   border: 1px solid rgba(240, 185, 11, 0.36);
   cursor: pointer;
   touch-action: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (max-width: 1024px) {
