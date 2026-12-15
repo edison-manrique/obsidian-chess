@@ -1,14 +1,17 @@
 import { createSignal } from 'solid-js';
-import { classifyMove, isTacticalSacrifice } from './moveClassifier';
+import { classifyMove, computeMoveAccuracy } from './moveClassifier';
 import { soundFx } from './soundFx';
 import { StockfishClient } from './stockfishClient';
 import {
+  BOARD_THEMES,
   COLOR_BLACK,
   COLOR_WHITE,
+  DEFAULT_THEME_ID,
   DIFFICULTY_PRESETS,
   FLAG_CASTLE_KING,
   FLAG_CASTLE_QUEEN,
   GameStatus,
+  PIECE_QUEEN,
   START_FEN,
   algebraicToSquare,
   type AppState,
@@ -24,6 +27,33 @@ import {
   type PlayerColor,
 } from './types';
 import { ChessWasmEngine } from './wasmEngine';
+
+const THEME_STORAGE_KEY = 'obsidian_chess_theme';
+const PREMOVE_STORAGE_KEY = 'obsidian_chess_premove';
+
+function loadSavedThemeId(): string {
+  if (typeof window === 'undefined') return DEFAULT_THEME_ID;
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw && BOARD_THEMES.some((t) => t.id === raw)) {
+      return raw;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_THEME_ID;
+}
+
+function loadSavedPremoveEnabled(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(PREMOVE_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
 
 function createInitialEval(): EvalSnapshot {
   return {
@@ -55,12 +85,21 @@ function createGameStore() {
   const [gameMode, setGameMode] = createSignal<GameMode>('play');
   const [playerColor, setPlayerColor] = createSignal<PlayerColor>(COLOR_WHITE);
   const [difficulty, setDifficulty] = createSignal<DifficultyId>('club');
-  const [themeId, setThemeId] = createSignal<string>('obsidian-gold');
+  const [themeId, setThemeIdSignal] = createSignal<string>(loadSavedThemeId());
   const [flipped, setFlipped] = createSignal<boolean>(false);
   const [muted, setMuted] = createSignal<boolean>(false);
   const [showArrows, setShowArrows] = createSignal<boolean>(false);
   const [showThreatMap, setShowThreatMap] = createSignal<boolean>(false);
   const [analysisEnabled, setAnalysisEnabled] = createSignal<boolean>(true);
+  const [premoveEnabled, setPremoveEnabled] = createSignal<boolean>(loadSavedPremoveEnabled());
+  const [premove, setPremoveSignal] = createSignal<{ from: number; to: number; promo?: number } | null>(
+    null
+  );
+  let livePremove: { from: number; to: number; promo?: number } | null = null;
+  function setPremove(next: { from: number; to: number; promo?: number } | null): void {
+    livePremove = next;
+    setPremoveSignal(next);
+  }
 
   const [boardVersion, setBoardVersion] = createSignal<number>(0);
   const [turn, setTurn] = createSignal<PlayerColor>(COLOR_WHITE);
@@ -82,8 +121,18 @@ function createGameStore() {
     capture: boolean;
   }>({ animate: false, capture: false });
 
-  const [history, setHistory] = createSignal<MoveRecord[]>([]);
-  const [viewPly, setViewPly] = createSignal<number>(0);
+  const [history, setHistorySignal] = createSignal<MoveRecord[]>([]);
+  let liveHistory: MoveRecord[] = [];
+  function setHistory(next: MoveRecord[]): void {
+    liveHistory = next;
+    setHistorySignal(next);
+  }
+  const [viewPly, setViewPlySignal] = createSignal<number>(0);
+  let liveViewPly = 0;
+  function setViewPly(next: number): void {
+    liveViewPly = next;
+    setViewPlySignal(next);
+  }
   const [pendingPromotion, setPendingPromotion] = createSignal<PendingPromotion | null>(null);
   const [evalSnapshot, setEvalSnapshot] = createSignal<EvalSnapshot>(createInitialEval());
   const [hintMove, setHintMove] = createSignal<{ from: number; to: number } | null>(null);
@@ -96,6 +145,19 @@ function createGameStore() {
   const [fenError, setFenError] = createSignal<string>('');
 
   let botMoveToken = 0;
+
+  function setThemeId(id: string): void {
+    const valid = BOARD_THEMES.some((t) => t.id === id) ? id : DEFAULT_THEME_ID;
+    setThemeIdSignal(valid);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, valid);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    setBoardVersion((v) => v + 1);
+  }
 
   function syncBodyState(state: AppState): void {
     setAppState(state);
@@ -127,19 +189,31 @@ function createGameStore() {
       .catch(() => {});
   }
 
-  function recomputeQualities(): void {
-    const h = history();
+  function recomputeQualities(changedFen?: string): void {
+    const h = liveHistory;
     if (h.length === 0) return;
 
     let changed = false;
-    const next = h.map((rec, idx) => {
+    let next: MoveRecord[] | null = null;
+
+    for (let idx = 0; idx < h.length; idx++) {
+      const rec = h[idx];
+      if (
+        changedFen &&
+        rec.fen !== changedFen &&
+        rec.fenBefore !== changedFen &&
+        rec.quality !== null
+      ) {
+        continue;
+      }
+
       const preSnap = evalCache.get(rec.fenBefore);
       const postSnap = evalCache.get(rec.fen);
 
       const preWhiteCp =
-        preSnap?.whiteCp ?? (idx > 0 ? h[idx - 1].evalCp : 20);
+        preSnap?.whiteCp ?? (idx > 0 ? (next ? next[idx - 1] : h[idx - 1]).evalCp : 20);
       const preWhiteMate =
-        preSnap?.whiteMate ?? (idx > 0 ? h[idx - 1].evalMate : null);
+        preSnap?.whiteMate ?? (idx > 0 ? (next ? next[idx - 1] : h[idx - 1]).evalMate : null);
 
       const postWhiteCp = postSnap?.whiteCp ?? rec.evalCp;
       const postWhiteMate = postSnap?.whiteMate ?? rec.evalMate;
@@ -148,42 +222,56 @@ function createGameStore() {
       const secondLine = preSnap?.lines[1] ?? null;
 
       let quality = rec.quality;
+      let accuracy = rec.accuracy;
       if (
         (postWhiteCp !== null || postWhiteMate !== null) &&
         (preWhiteCp !== null || preWhiteMate !== null)
       ) {
-        quality = classifyMove({
-          moverColor: rec.color,
-          playedUci: rec.uci,
-          bestUci,
+        quality = classifyMove(
+          {
+            moverColor: rec.color,
+            playedUci: rec.uci,
+            bestUci,
+            preWhiteCp,
+            preWhiteMate,
+            secondWhiteCp: secondLine?.scoreCp ?? null,
+            secondWhiteMate: secondLine?.scoreMate ?? null,
+            postWhiteCp,
+            postWhiteMate,
+            materialDeltaWhiteCp: (rec.materialAfter - rec.materialBefore) * 100,
+            isSacrificeMove: rec.isSacrifice,
+          },
+          engine
+        );
+        accuracy = computeMoveAccuracy(
+          rec.color,
           preWhiteCp,
           preWhiteMate,
-          secondWhiteCp: secondLine?.scoreCp ?? null,
-          secondWhiteMate: secondLine?.scoreMate ?? null,
           postWhiteCp,
           postWhiteMate,
-          materialDeltaWhiteCp: (rec.materialAfter - rec.materialBefore) * 100,
-          isSacrificeMove: rec.isSacrifice,
-        });
+          engine
+        );
       }
 
       if (
         quality !== rec.quality ||
+        accuracy !== rec.accuracy ||
         postWhiteCp !== rec.evalCp ||
         postWhiteMate !== rec.evalMate
       ) {
-        changed = true;
-        return {
+        if (!next) next = h.slice();
+        next[idx] = {
           ...rec,
           evalCp: postWhiteCp,
           evalMate: postWhiteMate,
           quality,
+          accuracy,
         };
+        changed = true;
       }
-      return rec;
-    });
+    }
 
-    if (changed) {
+    if (changed && next) {
       setHistory(next);
       setBoardVersion((v) => v + 1);
     }
@@ -195,7 +283,8 @@ function createGameStore() {
     uci: string,
     move: LegalMove,
     fenBefore: string,
-    materialBefore: number
+    materialBefore: number,
+    preHangingMask?: { lo: number; hi: number }
   ): void {
     if (!engine) return;
 
@@ -206,16 +295,15 @@ function createGameStore() {
     const isCastle = (move.flags & (FLAG_CASTLE_KING | FLAG_CASTLE_QUEEN)) !== 0;
     const isCapture = move.capturedPiece !== 0;
 
-    engine.getAttackMap(attackMapBuf);
-    const sacrifice = isTacticalSacrifice(
+    // Bitboard Static Exchange Evaluation (SEE) inside AssemblyScript WASM
+    const sacrifice = engine.isTacticalSacrifice(
+      move.to,
       move.movedPiece,
       move.capturedPiece,
-      move.to,
-      attackMapBuf,
-      moverColor
+      preHangingMask
     );
 
-    const prevHistory = history();
+    const prevHistory = liveHistory;
     const ply = prevHistory.length + 1;
 
     const record: MoveRecord = {
@@ -238,6 +326,7 @@ function createGameStore() {
       evalCp: null,
       evalMate: null,
       quality: null,
+      accuracy: null,
     };
 
     setHistory([...prevHistory, record]);
@@ -278,6 +367,7 @@ function createGameStore() {
     const preset = presetOverride ?? DIFFICULTY_PRESETS[difficulty()];
 
     setStockfishThinking(true);
+    const searchStartedAt = performance.now();
     try {
       const result = await stockfish.searchBestMove(currentFen, botTurn, preset);
       if (token !== botMoveToken || !result || appState() !== 'playing') {
@@ -309,20 +399,60 @@ function createGameStore() {
           ],
           searching: false,
         });
-        recomputeQualities();
+        recomputeQualities(currentFen);
       }
 
-      await new Promise((r) => window.setTimeout(r, 150));
-      if (token !== botMoveToken || appState() !== 'playing') {
-        return;
+      const elapsed = performance.now() - searchStartedAt;
+      if (livePremove === null && elapsed < 200) {
+        await new Promise((r) => window.setTimeout(r, Math.ceil(200 - elapsed)));
+        if (token !== botMoveToken || appState() !== 'playing') {
+          return;
+        }
       }
 
       const fenBefore = engine.exportFEN();
       const matBefore = engine.getMaterialScore();
+      const preHanging = engine.getHangingMask(botTurn);
       const played = engine.playUCI(result.bestmove);
       if (played) {
-        recordAndAdvance(botTurn, played.san, played.uci, played.move, fenBefore, matBefore);
-        recomputeQualities();
+        recordAndAdvance(
+          botTurn,
+          played.san,
+          played.uci,
+          played.move,
+          fenBefore,
+          matBefore,
+          preHanging
+        );
+        recomputeQualities(played ? engine.exportFEN() : undefined);
+
+        // Execute queued premove immediately if legal in the new position
+        const queued = livePremove;
+        if (queued !== null) {
+          setPremove(null);
+          if (
+            engine.getGameStatus() === GameStatus.Playing &&
+            premoveEnabled() &&
+            gameMode() === 'play' &&
+            engine.getTurn() === playerColor() &&
+            appState() === 'playing' &&
+            isViewingLatest()
+          ) {
+            const legals = engine.getLegalMoves();
+            const match = legals.find(
+              (m) =>
+                m.from === queued.from &&
+                m.to === queued.to &&
+                (m.promo === 0 || m.promo === (queued.promo || PIECE_QUEEN))
+            );
+            if (match) {
+              commitHumanMove(match.from, match.to, match.promo);
+              return;
+            }
+          }
+          setBoardVersion((v) => v + 1);
+        }
+
         if (engine.getGameStatus() === GameStatus.Playing && analysisEnabled()) {
           runAnalysisForPosition(engine.exportFEN(), engine.getTurn());
         }
@@ -339,7 +469,7 @@ function createGameStore() {
   }
 
   function isViewingLatest(): boolean {
-    return viewPly() >= history().length;
+    return liveViewPly >= liveHistory.length;
   }
 
   function canInteractWithBoard(): boolean {
@@ -351,16 +481,35 @@ function createGameStore() {
     return true;
   }
 
+  function canPremoveNow(): boolean {
+    if (appState() !== 'playing') return false;
+    if (!isViewingLatest()) return false;
+    if (gameStatus() !== GameStatus.Playing) return false;
+    if (pendingPromotion() !== null) return false;
+    if (!premoveEnabled() || gameMode() !== 'play') return false;
+    return turn() !== playerColor();
+  }
+
   function commitHumanMove(from: number, to: number, promo: number): void {
     if (!engine) return;
     soundFx.warmup();
     const moverColor = engine.getTurn();
     const fenBefore = engine.exportFEN();
     const matBefore = engine.getMaterialScore();
+    const preHanging = engine.getHangingMask(moverColor);
     const res = engine.playMove(from, to, promo);
     if (!res) return;
 
-    recordAndAdvance(moverColor, res.san, res.uci, res.move, fenBefore, matBefore);
+    setPremove(null);
+    recordAndAdvance(
+      moverColor,
+      res.san,
+      res.uci,
+      res.move,
+      fenBefore,
+      matBefore,
+      preHanging
+    );
 
     if (engine.getGameStatus() === GameStatus.Playing) {
       if (gameMode() === 'play' && engine.getTurn() !== playerColor()) {
@@ -372,10 +521,33 @@ function createGameStore() {
   }
 
   function getActiveLastMoveQuality(): MoveQuality {
-    const ply = viewPly();
+    const ply = liveViewPly;
     if (ply <= 0) return null;
-    const rec = history()[ply - 1];
+    const rec = liveHistory[ply - 1];
     return rec?.quality ?? null;
+  }
+
+  function getAccuracySummary(): { white: number | null; black: number | null } {
+    const h = history();
+    let wSum = 0;
+    let wCount = 0;
+    let bSum = 0;
+    let bCount = 0;
+    for (const rec of h) {
+      if (rec.accuracy !== null) {
+        if (rec.color === COLOR_WHITE) {
+          wSum += rec.accuracy;
+          wCount++;
+        } else {
+          bSum += rec.accuracy;
+          bCount++;
+        }
+      }
+    }
+    return {
+      white: wCount > 0 ? Math.round((wSum / wCount) * 10) / 10 : null,
+      black: bCount > 0 ? Math.round((bSum / bCount) * 10) / 10 : null,
+    };
   }
 
   return {
@@ -389,6 +561,8 @@ function createGameStore() {
     showArrows,
     showThreatMap,
     analysisEnabled,
+    premoveEnabled,
+    premove,
     boardVersion,
     turn,
     inCheck,
@@ -416,7 +590,9 @@ function createGameStore() {
     setFenError,
     isViewingLatest,
     canInteractWithBoard,
+    canPremoveNow,
     getActiveLastMoveQuality,
+    getAccuracySummary,
 
     async bootstrap(): Promise<void> {
       const [mainEngine, sanEngine, prevEngine] = await Promise.all([
@@ -441,7 +617,7 @@ function createGameStore() {
           const existing = evalCache.get(snap.fen);
           if (!existing || snap.depth >= existing.depth) {
             evalCache.set(snap.fen, snap);
-            recomputeQualities();
+            recomputeQualities(snap.fen);
           }
         }
       });
@@ -499,6 +675,7 @@ function createGameStore() {
       setHistory([]);
       setViewPly(0);
       setSelectedSq(null);
+      setPremove(null);
       setLastMove(null);
       setHintMove(null);
       setPendingPromotion(null);
@@ -545,6 +722,7 @@ function createGameStore() {
     returnToTitle(): void {
       botMoveToken++;
       stockfish.stop();
+      setPremove(null);
       setStockfishThinking(false);
       syncBodyState('title');
     },
@@ -568,6 +746,22 @@ function createGameStore() {
       setBoardVersion((v) => v + 1);
     },
 
+    togglePremoveEnabled(): void {
+      const next = !premoveEnabled();
+      setPremoveEnabled(next);
+      if (!next) {
+        setPremove(null);
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(PREMOVE_STORAGE_KEY, next ? '1' : '0');
+        } catch {
+          // ignore
+        }
+      }
+      setBoardVersion((v) => v + 1);
+    },
+
     toggleAnalysis(): void {
       const next = !analysisEnabled();
       setAnalysisEnabled(next);
@@ -583,6 +777,34 @@ function createGameStore() {
 
     selectSquare(sq: number | null): void {
       setSelectedSq(sq);
+    },
+
+    getPremoveTargets(fromSq: number | null): number[] {
+      if (!engine || fromSq === null || !canPremoveNow()) return [];
+      return engine.getPremoveTargets(fromSq, playerColor());
+    },
+
+    setPremoveMove(from: number, to: number): void {
+      if (!engine || !canPremoveNow()) return;
+      const targets = engine.getPremoveTargets(from, playerColor());
+      if (!targets.includes(to)) return;
+      const piece = engine.getPieceAt(from);
+      const pt = piece & 7;
+      const toRank = to >> 3;
+      const isPromo =
+        pt === 1 &&
+        ((playerColor() === COLOR_WHITE && toRank === 7) ||
+          (playerColor() === COLOR_BLACK && toRank === 0));
+      setPremove({ from, to, promo: isPromo ? PIECE_QUEEN : 0 });
+      setSelectedSq(null);
+      setBoardVersion((v) => v + 1);
+    },
+
+    clearPremove(): void {
+      if (premove() !== null) {
+        setPremove(null);
+        setBoardVersion((v) => v + 1);
+      }
     },
 
     attemptMove(from: number, to: number): void {
@@ -633,7 +855,7 @@ function createGameStore() {
     },
 
     undoLastMove(): void {
-      if (!engine || history().length === 0) return;
+      if (!engine || liveHistory.length === 0) return;
       if (appState() === 'gameover') {
         syncBodyState('playing');
       }
@@ -642,10 +864,11 @@ function createGameStore() {
       stockfish.stop();
       setStockfishThinking(false);
       setPendingPromotion(null);
+      setPremove(null);
       setHintMove(null);
 
       const stepsToUndo =
-        gameMode() === 'play' && turn() === playerColor() && history().length >= 2
+        gameMode() === 'play' && turn() === playerColor() && liveHistory.length >= 2
           ? 2
           : 1;
 
@@ -655,7 +878,7 @@ function createGameStore() {
       }
       if (popped === 0) return;
 
-      const nextHistory = history().slice(0, history().length - popped);
+      const nextHistory = liveHistory.slice(0, liveHistory.length - popped);
       setHistory(nextHistory);
       setViewPly(nextHistory.length);
       const prev = nextHistory[nextHistory.length - 1];
@@ -669,10 +892,13 @@ function createGameStore() {
     },
 
     jumpToPly(ply: number): void {
-      const h = history();
+      const h = liveHistory;
       const clamped = Math.max(0, Math.min(ply, h.length));
       setViewPly(clamped);
       setSelectedSq(null);
+      if (clamped < h.length) {
+        setPremove(null);
+      }
       setHintMove(null);
 
       let targetFen = START_FEN;
@@ -727,12 +953,51 @@ function createGameStore() {
       setViewPly(0);
       setLastMove(null);
       setSelectedSq(null);
+      setPremove(null);
       setHintMove(null);
       setPendingPromotion(null);
       syncFromEngine(false, false);
       syncBodyState('playing');
       runAnalysisForPosition(engine.exportFEN(), engine.getTurn());
       return true;
+    },
+
+    exportPGN(): string {
+      const h = liveHistory;
+      const modeLabel = gameMode() === 'play' ? 'Partida contra Stockfish 19' : 'Estudio de análisis';
+      const status = gameStatus();
+      const result =
+        status === GameStatus.CheckmateWhiteWin
+          ? '1-0'
+          : status === GameStatus.CheckmateBlackWin
+            ? '0-1'
+            : status === GameStatus.Playing
+              ? '*'
+              : '1/2-1/2';
+
+      const headers = [
+        `[Event "${modeLabel}"]`,
+        `[Site "Ajedrez Obsidiana"]`,
+        `[Result "${result}"]`,
+      ];
+      if (h.length > 0 && h[0].fenBefore !== START_FEN) {
+        headers.push('[SetUp "1"]');
+        headers.push(`[FEN "${h[0].fenBefore}"]`);
+      }
+
+      const bodyTokens: string[] = [];
+      for (let i = 0; i < h.length; i++) {
+        const rec = h[i];
+        if (rec.color === COLOR_WHITE) {
+          bodyTokens.push(`${rec.moveNumber}. ${rec.san}`);
+        } else if (i === 0) {
+          bodyTokens.push(`${rec.moveNumber}... ${rec.san}`);
+        } else {
+          bodyTokens.push(rec.san);
+        }
+      }
+      bodyTokens.push(result);
+      return `${headers.join('\n')}\n\n${bodyTokens.join(' ')}`;
     },
 
     dispose(): void {

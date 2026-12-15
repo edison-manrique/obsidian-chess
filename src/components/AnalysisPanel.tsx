@@ -1,15 +1,45 @@
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { gameStore } from '../mods/gameStore';
 import { getQualityMeta } from '../mods/moveClassifier';
 import {
+  BOARD_THEMES,
   COLOR_BLACK,
   COLOR_WHITE,
-  DIFFICULTY_PRESETS,
+  DIFFICULTY_LIST,
+  squareToAlgebraic,
   type DifficultyId,
   type MoveQuality,
   type MoveRecord,
 } from '../mods/types';
 import styles from '../styles/Panels.modular.css';
+import { BrandMark } from './BrandMark';
+
+function copyToClipboard(text: string): void {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {
+      fallbackCopy(text);
+    });
+    return;
+  }
+  fallbackCopy(text);
+}
+
+function fallbackCopy(text: string): void {
+  if (typeof document === 'undefined') return;
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    document.execCommand('copy');
+  } catch {
+    // Ignore restricted clipboard errors
+  }
+  document.body.removeChild(textarea);
+}
 
 interface MovePair {
   moveNumber: number;
@@ -45,7 +75,11 @@ function shouldShowTableBadge(q: MoveQuality): boolean {
 export function AnalysisPanel() {
   const [fenEdit, setFenEdit] = createSignal<{ baseFen: string; value: string } | null>(null);
   const [copiedFen, setCopiedFen] = createSignal(false);
+  const [copiedPgn, setCopiedPgn] = createSignal(false);
+  const [themePickerOpen, setThemePickerOpen] = createSignal(false);
   let scrollEl: HTMLDivElement | undefined;
+  let themeBtnEl: HTMLButtonElement | undefined;
+  let themePopoverEl: HTMLDivElement | undefined;
 
   const displayedFen = () => {
     const draft = fenEdit();
@@ -53,12 +87,44 @@ export function AnalysisPanel() {
     return draft && draft.baseFen === current ? draft.value : current;
   };
 
-  createEffect(
-    () => gameStore.history().length,
-    () => {
-      if (scrollEl) {
-        scrollEl.scrollTop = scrollEl.scrollHeight;
+  if (typeof window !== 'undefined') {
+    const onPointerDown = (ev: PointerEvent) => {
+      if (!themePickerOpen()) return;
+      const target = ev.target as Node | null;
+      if (!target) return;
+      if (themePopoverEl?.contains(target) || themeBtnEl?.contains(target)) {
+        return;
       }
+      setThemePickerOpen(false);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (themePickerOpen() && ev.key === 'Escape') {
+        ev.stopPropagation();
+        setThemePickerOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    onCleanup(() => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+    });
+  }
+
+  createEffect(
+    () => [gameStore.history().length, gameStore.viewPly()] as const,
+    ([len, ply]) => {
+      if (!scrollEl) return;
+      if (ply <= 0) {
+        scrollEl.scrollTop = 0;
+        return;
+      }
+      if (ply === len) {
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+        return;
+      }
+      const activeBtn = scrollEl.querySelector<HTMLElement>('[data-active-ply="true"]');
+      activeBtn?.scrollIntoView({ block: 'nearest' });
     }
   );
 
@@ -82,12 +148,15 @@ export function AnalysisPanel() {
   });
 
   const handleCopyFen = () => {
-    const val = gameStore.fen();
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(val).catch(() => {});
-    }
+    copyToClipboard(gameStore.fen());
     setCopiedFen(true);
     window.setTimeout(() => setCopiedFen(false), 1400);
+  };
+
+  const handleCopyPgn = () => {
+    copyToClipboard(gameStore.exportPGN());
+    setCopiedPgn(true);
+    window.setTimeout(() => setCopiedPgn(false), 1400);
   };
 
   const handleLoadFen = (ev: Event) => {
@@ -100,8 +169,34 @@ export function AnalysisPanel() {
   return (
     <aside class={styles.dockColumn} aria-label="Panel de análisis y control de jugadas">
       <div class={styles.dockHeader}>
-        <h2 class={styles.dockTitle}>Ajedrez Obsidiana</h2>
+        <div class={styles.dockTitleWrap}>
+          <BrandMark size={22} />
+          <h2 class={styles.dockTitle}>Ajedrez Obsidiana</h2>
+        </div>
         <div class={styles.dockHeaderActions}>
+          <button
+            ref={(el) => {
+              themeBtnEl = el;
+            }}
+            type="button"
+            class={
+              themePickerOpen()
+                ? `${styles.iconBtn} ${styles.iconBtnActive}`
+                : styles.iconBtn
+            }
+            onClick={() => setThemePickerOpen((v) => !v)}
+            aria-label="Cambiar tema del tablero"
+            aria-expanded={themePickerOpen() ? 'true' : 'false'}
+            title="Temas de tablero"
+            data-testid="theme-picker-btn"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />
+              <rect x="12" y="3.5" width="8.5" height="8.5" fill="currentColor" stroke="none" opacity="0.85" />
+              <rect x="3.5" y="12" width="8.5" height="8.5" fill="currentColor" stroke="none" opacity="0.85" />
+              <path d="M12 3.5v17M3.5 12h17" stroke-width="1.5" />
+            </svg>
+          </button>
           <button
             type="button"
             class={
@@ -113,8 +208,9 @@ export function AnalysisPanel() {
             aria-label="Mostrar u ocultar flechas de mejores jugadas"
             title="Flechas del motor"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M5 19L19 5M19 5H9M19 5V15" stroke-linecap="round" stroke-linejoin="round" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="6.5" cy="17.5" r="2.2" />
+              <path d="M8.4 15.6L18.5 5.5M12.2 5.5H18.5V11.8" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
           <button
@@ -128,10 +224,10 @@ export function AnalysisPanel() {
             aria-label="Mostrar u ocultar mapa de amenazas"
             title="Mapa de amenazas"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="4" y="4" width="7" height="7" />
-              <rect x="13" y="13" width="7" height="7" />
-              <path d="M13 4h7v7h-7zM4 13h7v7H4z" opacity="0.45" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <circle cx="12" cy="12" r="6.75" />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+              <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke-linecap="round" />
             </svg>
           </button>
           <button
@@ -144,13 +240,13 @@ export function AnalysisPanel() {
             <Show
               when={!gameStore.muted()}
               fallback={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M11 5L6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6" stroke-linecap="round" stroke-linejoin="round" />
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <path d="M11 5.5L6.5 9.2H3v5.6h3.5l4.5 3.7V5.5zM21 9.5l-5 5M16 9.5l5 5" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
               }
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" stroke-linecap="round" stroke-linejoin="round" />
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                <path d="M11 5.5L6.5 9.2H3v5.6h3.5l4.5 3.7V5.5zM15.4 8.6a4.8 4.8 0 0 1 0 6.8M18.6 5.6a9.2 9.2 0 0 1 0 12.8" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </Show>
           </button>
@@ -161,12 +257,59 @@ export function AnalysisPanel() {
             aria-label="Pausar partida y ajustes"
             title="Menú [P]"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <path d="M4.5 7h15M4.5 12h15M4.5 17h15" stroke-linecap="round" />
             </svg>
           </button>
         </div>
       </div>
+
+      <Show when={themePickerOpen()}>
+        <div
+          ref={(el) => {
+            themePopoverEl = el;
+          }}
+          class={styles.themePopover}
+          data-testid="theme-popover"
+          role="region"
+          aria-label="Temas de tablero"
+        >
+          <div class={styles.themePopoverHeader}>
+            <span class={styles.sectionLabel}>Tema del tablero</span>
+            <button
+              type="button"
+              class={styles.themeCloseBtn}
+              onClick={() => setThemePickerOpen(false)}
+            >
+              Cerrar
+            </button>
+          </div>
+          <div class={styles.themeSwatchGrid}>
+            <For each={BOARD_THEMES} keyed={(t) => t.id}>
+              {(theme) => (
+                <button
+                  type="button"
+                  data-theme-id={theme().id}
+                  class={
+                    gameStore.themeId() === theme().id
+                      ? `${styles.themeSwatchBtn} ${styles.themeSwatchBtnActive}`
+                      : styles.themeSwatchBtn
+                  }
+                  onClick={() => gameStore.setThemeId(theme().id)}
+                >
+                  <span class={styles.swatchMiniBoard} aria-hidden="true">
+                    <span style={{ 'background-color': theme().lightSquare }} />
+                    <span style={{ 'background-color': theme().darkSquare }} />
+                    <span style={{ 'background-color': theme().darkSquare }} />
+                    <span style={{ 'background-color': theme().lightSquare }} />
+                  </span>
+                  <span class={styles.swatchLabel}>{theme().label}</span>
+                </button>
+              )}
+            </For>
+          </div>
+        </div>
+      </Show>
 
       {/* Modo y nivel de Stockfish */}
       <div class={styles.sectionBlock}>
@@ -209,14 +352,27 @@ export function AnalysisPanel() {
                 gameStore.setDifficulty(e.currentTarget.value as DifficultyId)
               }
             >
-              <For each={Object.values(DIFFICULTY_PRESETS)}>
+              <For each={DIFFICULTY_LIST} keyed={(p) => p.id}>
                 {(preset) => (
-                  <option value={preset.id}>
-                    {preset.label} · {preset.eloLabel}
+                  <option value={preset().id}>
+                    {preset().label} · {preset().eloLabel}
                   </option>
                 )}
               </For>
             </select>
+            <button
+              type="button"
+              data-testid="premove-toggle"
+              class={
+                gameStore.premoveEnabled()
+                  ? `${styles.toggleSwitchBtn} ${styles.toggleSwitchBtnActive}`
+                  : styles.toggleSwitchBtn
+              }
+              onClick={() => gameStore.togglePremoveEnabled()}
+              title="Permitir jugada anticipada (premove) durante el turno del rival"
+            >
+              {gameStore.premoveEnabled() ? 'Premove Sí' : 'Premove No'}
+            </button>
           </Show>
 
           <button
@@ -228,7 +384,7 @@ export function AnalysisPanel() {
             }
             onClick={() => gameStore.toggleAnalysis()}
           >
-            {gameStore.analysisEnabled() ? 'Análisis Activo' : 'Análisis Pausado'}
+            {gameStore.analysisEnabled() ? 'Análisis Sí' : 'Análisis No'}
           </button>
         </div>
       </div>
@@ -303,11 +459,40 @@ export function AnalysisPanel() {
       <div class={styles.movesContainer}>
         <div class={styles.sectionHeader}>
           <span class={styles.sectionLabel}>Jugadas</span>
-          <span class={styles.engineMeta}>
-            {gameStore.history().length} medias jug. · WASM{' '}
-            {Math.round(gameStore.arenaBytes().used / 1024)} KB
-          </span>
+          <div class={styles.sectionMetaGroup}>
+            <span class={styles.engineMeta}>
+              {gameStore.history().length} medias jug. · WASM{' '}
+              {Math.round(gameStore.arenaBytes().used / 1024)} KB
+            </span>
+            <button
+              type="button"
+              class={styles.miniHeaderBtn}
+              onClick={handleCopyPgn}
+              disabled={gameStore.history().length === 0}
+              data-testid="copy-pgn-btn"
+              title="Copiar partida en formato PGN"
+            >
+              {copiedPgn() ? 'PGN ✓' : 'PGN'}
+            </button>
+          </div>
         </div>
+
+        <Show when={gameStore.premove()}>
+          {(pm) => (
+            <div class={styles.premoveBanner} data-testid="premove-banner">
+              <span>
+                Premove listo: {squareToAlgebraic(pm().from)} → {squareToAlgebraic(pm().to)}
+              </span>
+              <button
+                type="button"
+                class={styles.premoveCancelBtn}
+                onClick={() => gameStore.clearPremove()}
+              >
+                Cancelar
+              </button>
+            </div>
+          )}
+        </Show>
 
         <Show when={activeViewedMove()}>
           {(mv) => {
@@ -357,6 +542,7 @@ export function AnalysisPanel() {
                       <span class={styles.moveNumCell}>{pair().moveNumber}.</span>
                       <button
                         type="button"
+                        data-active-ply={gameStore.viewPly() === pair().white.ply ? 'true' : undefined}
                         class={
                           gameStore.viewPly() === pair().white.ply
                             ? `${styles.movePlyBtn} ${styles.movePlyBtnActive}`
@@ -384,6 +570,9 @@ export function AnalysisPanel() {
                           return (
                             <button
                               type="button"
+                              data-active-ply={
+                                gameStore.viewPly() === blackMove().ply ? 'true' : undefined
+                              }
                               class={
                                 gameStore.viewPly() === blackMove().ply
                                   ? `${styles.movePlyBtn} ${styles.movePlyBtnActive}`

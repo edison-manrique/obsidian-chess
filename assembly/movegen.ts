@@ -100,17 +100,17 @@ export function initMovegenTables(): void {
 }
 
 @inline
-function knightAttacks(sq: i32): u64 {
+export function knightAttacks(sq: i32): u64 {
   return load<u64>(knightAttacksPtr + ((sq as usize) << 3));
 }
 
 @inline
-function kingAttacks(sq: i32): u64 {
+export function kingAttacks(sq: i32): u64 {
   return load<u64>(kingAttacksPtr + ((sq as usize) << 3));
 }
 
 @inline
-function pawnAttacks(color: u8, sq: i32): u64 {
+export function pawnAttacks(color: u8, sq: i32): u64 {
   const idx = color == COLOR_WHITE ? sq : 64 + sq;
   return load<u64>(pawnAttacksPtr + ((idx as usize) << 3));
 }

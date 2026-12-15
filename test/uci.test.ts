@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  StockfishClient,
   normalizeScoreToWhite,
   parseBestMoveLine,
   parseUciInfoLine,
 } from '../src/mods/stockfishClient';
-import { COLOR_BLACK, COLOR_WHITE } from '../src/mods/types';
+import { COLOR_BLACK, COLOR_WHITE, START_FEN } from '../src/mods/types';
 
 test('parseUciInfoLine parses multipv centipawn info accurately', () => {
   const line =
@@ -57,4 +58,80 @@ test('normalizeScoreToWhite flips signs when Black is to move', () => {
     whiteCp: null,
     whiteMate: -2,
   });
+});
+
+test('StockfishClient defers PV SAN conversion to emit and deduplicates UCI options', () => {
+  const client = new StockfishClient();
+  const sent: string[] = [];
+  let convertCalls = 0;
+  let emittedCount = 0;
+  let lastEmittedSan: string[] = [];
+
+  const internal = client as unknown as {
+    worker: { postMessage: (c: string) => void; terminate: () => void };
+    ready: boolean;
+    activeMode: string;
+    activeFen: string;
+    activeTurn: number;
+    handleLine: (line: string) => void;
+    emitNow: (searching: boolean) => void;
+    applyEngineOptions: (opts: {
+      multiPv: number;
+      skillLevel: number;
+      limitStrength: boolean;
+      elo?: number;
+    }) => void;
+  };
+
+  internal.worker = {
+    postMessage: (cmd: string) => sent.push(cmd),
+    terminate: () => {},
+  };
+  internal.ready = true;
+  internal.activeMode = 'analyze';
+  internal.activeFen = START_FEN;
+  internal.activeTurn = COLOR_WHITE;
+
+  client.setPvSanConverter((_fen, pvUci) => {
+    convertCalls++;
+    return pvUci.map((m) => `san:${m}`);
+  });
+  client.setEvalListener((snap) => {
+    emittedCount++;
+    lastEmittedSan = snap.lines[0]?.pvSan ?? [];
+  });
+
+  // Burst of multiple raw info lines before flush
+  const savedWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: () => 1,
+  };
+  try {
+    internal.handleLine('info depth 6 multipv 1 score cp 20 nodes 500 nps 10000 pv e2e4 e7e5');
+    internal.handleLine('info depth 8 multipv 1 score cp 24 nodes 1200 nps 10000 pv e2e4 e7e5');
+    internal.handleLine('info depth 9 multipv 1 score cp 25 nodes 2200 nps 10000 pv e2e4 e7e5');
+    assert.equal(convertCalls, 0);
+
+    internal.emitNow(true);
+    assert.equal(emittedCount, 1);
+    assert.equal(convertCalls, 1);
+    assert.deepEqual(lastEmittedSan, ['san:e2e4', 'san:e7e5']);
+
+    // Emitting again with cached PV must reuse cached SAN
+    internal.handleLine('info depth 10 multipv 1 score cp 26 nodes 3200 nps 10000 pv e2e4 e7e5');
+    internal.emitNow(true);
+    assert.equal(convertCalls, 1);
+
+    // Option deduplication
+    internal.applyEngineOptions({ multiPv: 3, skillLevel: 20, limitStrength: false });
+    internal.applyEngineOptions({ multiPv: 3, skillLevel: 20, limitStrength: false });
+    assert.equal(sent.length, 3);
+  } finally {
+    if (savedWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = savedWindow;
+    }
+    client.dispose();
+  }
 });

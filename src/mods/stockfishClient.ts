@@ -120,6 +120,10 @@ export class StockfishClient {
   private pendingPlayResolve: ((res: BestMoveResult | null) => void) | null = null;
   private pendingPlayTimer: number | null = null;
   private currentMultiPv = -1;
+  private lastSkillLevel = -1;
+  private lastLimitStrength: boolean | null = null;
+  private lastElo = -1;
+  private pvSanCache = new Map<string, string[]>();
 
   setEvalListener(listener: EvalListener | null): void {
     this.evalListener = listener;
@@ -127,6 +131,53 @@ export class StockfishClient {
 
   setPvSanConverter(fn: ((fen: string, pvUci: string[]) => string[]) | null): void {
     this.pvSanConverter = fn;
+    this.pvSanCache.clear();
+  }
+
+  private applyEngineOptions(options: {
+    multiPv: number;
+    skillLevel: number;
+    limitStrength: boolean;
+    elo?: number;
+  }): void {
+    if (this.currentMultiPv !== options.multiPv) {
+      this.currentMultiPv = options.multiPv;
+      this.send(`setoption name MultiPV value ${options.multiPv}`);
+    }
+    if (this.lastSkillLevel !== options.skillLevel) {
+      this.lastSkillLevel = options.skillLevel;
+      this.send(`setoption name Skill Level value ${options.skillLevel}`);
+    }
+    if (this.lastLimitStrength !== options.limitStrength) {
+      this.lastLimitStrength = options.limitStrength;
+      this.send(`setoption name UCI_LimitStrength value ${options.limitStrength ? 'true' : 'false'}`);
+    }
+    if (options.limitStrength && options.elo !== undefined && this.lastElo !== options.elo) {
+      this.lastElo = options.elo;
+      this.send(`setoption name UCI_Elo value ${options.elo}`);
+    }
+  }
+
+  private resolvePvSan(fen: string, pvUci: string[]): string[] {
+    const trimmed = pvUci.slice(0, 8);
+    if (!this.pvSanConverter || trimmed.length === 0) return trimmed;
+    const key = `${fen}|${trimmed.join(' ')}`;
+    const cached = this.pvSanCache.get(key);
+    if (cached) return cached;
+
+    let converted: string[];
+    try {
+      converted = this.pvSanConverter(fen, trimmed);
+    } catch {
+      converted = trimmed;
+    }
+
+    if (this.pvSanCache.size >= 96) {
+      const oldest = this.pvSanCache.keys().next().value;
+      if (oldest !== undefined) this.pvSanCache.delete(oldest);
+    }
+    this.pvSanCache.set(key, converted);
+    return converted;
   }
 
   async init(): Promise<void> {
@@ -259,15 +310,6 @@ export class StockfishClient {
         info.scoreMate
       );
 
-      let pvSan = info.pvUci.slice(0, 8);
-      if (this.pvSanConverter) {
-        try {
-          pvSan = this.pvSanConverter(this.activeFen, info.pvUci);
-        } catch {
-          pvSan = info.pvUci.slice(0, 8);
-        }
-      }
-
       this.activeLines.set(info.multipv, {
         multipv: info.multipv,
         depth: info.depth,
@@ -277,7 +319,7 @@ export class StockfishClient {
         nodes: info.nodes,
         nps: info.nps,
         pvUci: info.pvUci,
-        pvSan,
+        pvSan: [],
       });
 
       this.activeDepth = Math.max(this.activeDepth, info.depth);
@@ -332,9 +374,16 @@ export class StockfishClient {
 
   private emitNow(searching: boolean): void {
     if (!this.evalListener) return;
-    const sortedLines = Array.from(this.activeLines.values()).sort(
-      (a, b) => a.multipv - b.multipv
-    );
+    const sortedLines = Array.from(this.activeLines.values())
+      .sort((a, b) => a.multipv - b.multipv)
+      .map((line, index) => {
+        if (index >= 3) return line;
+        const pvSan =
+          line.pvSan.length > 0
+            ? line.pvSan
+            : this.resolvePvSan(this.activeFen, line.pvUci);
+        return pvSan === line.pvSan ? line : { ...line, pvSan };
+      });
     const primary = sortedLines[0];
     this.evalListener({
       fen: this.activeFen,
@@ -390,12 +439,11 @@ export class StockfishClient {
       this.activeNodes = 0;
       this.activeNps = 0;
 
-      this.send('setoption name UCI_LimitStrength value false');
-      this.send('setoption name Skill Level value 20');
-      if (this.currentMultiPv !== multiPv) {
-        this.currentMultiPv = multiPv;
-        this.send(`setoption name MultiPV value ${multiPv}`);
-      }
+      this.applyEngineOptions({
+        multiPv,
+        skillLevel: 20,
+        limitStrength: false,
+      });
       this.send(`position fen ${fen}`);
       this.isSearching = true;
       this.send(`go depth ${depth}`);
@@ -429,18 +477,12 @@ export class StockfishClient {
       this.activeNodes = 0;
       this.activeNps = 0;
 
-      if (this.currentMultiPv !== 1) {
-        this.currentMultiPv = 1;
-        this.send('setoption name MultiPV value 1');
-      }
-
-      this.send(`setoption name Skill Level value ${preset.skillLevel}`);
-      if (preset.limitStrength) {
-        this.send('setoption name UCI_LimitStrength value true');
-        this.send(`setoption name UCI_Elo value ${preset.elo}`);
-      } else {
-        this.send('setoption name UCI_LimitStrength value false');
-      }
+      this.applyEngineOptions({
+        multiPv: 1,
+        skillLevel: preset.skillLevel,
+        limitStrength: preset.limitStrength,
+        elo: preset.elo,
+      });
 
       this.send(`position fen ${fen}`);
 
@@ -462,6 +504,7 @@ export class StockfishClient {
   }
 
   newGame(): void {
+    this.pvSanCache.clear();
     if (!this.worker) return;
     this.latestGen++;
     this.cancelActivePlay();
@@ -488,5 +531,10 @@ export class StockfishClient {
     this.readyResolvers = [];
     this.isSearching = false;
     this.activeMode = 'idle';
+    this.currentMultiPv = -1;
+    this.lastSkillLevel = -1;
+    this.lastLimitStrength = null;
+    this.lastElo = -1;
+    this.pvSanCache.clear();
   }
 }

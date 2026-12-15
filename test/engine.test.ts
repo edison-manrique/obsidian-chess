@@ -103,3 +103,19 @@ test('SAN disambiguation, castling, en passant, and promotion formatting', async
   assert.ok(promo);
   assert.equal(promo.san, 'a8=Q+');
 });
+
+test('getLegalMoveAt and convertPvToSan convert multi-ply UCI lines accurately', async () => {
+  const engine = await ChessWasmEngine.create();
+  engine.reset();
+  const all = engine.getLegalMoves();
+  assert.equal(all.length, 20);
+  assert.deepEqual(engine.getLegalMoveAt(0), all[0]);
+  assert.equal(engine.getLegalMoveAt(20), null);
+
+  const sanLine = engine.convertPvToSan(
+    START_FEN,
+    ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6'],
+    6
+  );
+  assert.deepEqual(sanLine, ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6']);
+});

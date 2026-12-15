@@ -27,15 +27,15 @@ export function PromotionModal() {
             <h2 class={styles.modalTitle}>Coronar peón</h2>
             <p class={styles.modalSubtitle}>Selecciona la pieza para reemplazar tu peón.</p>
             <div class={styles.promoGrid}>
-              <For each={PROMO_OPTIONS}>
+              <For each={PROMO_OPTIONS} keyed={(o) => o.type}>
                 {(opt) => (
                   <button
                     type="button"
                     class={styles.promoBtn}
-                    onClick={() => gameStore.confirmPromotion(opt.type)}
+                    onClick={() => gameStore.confirmPromotion(opt().type)}
                   >
-                    <ChessPieceSvg pieceType={opt.type} color={pending().color} size={36} />
-                    <span>{opt.label}</span>
+                    <ChessPieceSvg pieceType={opt().type} color={pending().color} size={36} />
+                    <span>{opt().label}</span>
                   </button>
                 )}
               </For>
@@ -61,30 +61,51 @@ export function PauseModal() {
         <div class={styles.modalCard}>
           <h2 class={styles.modalTitle}>Partida en pausa</h2>
           <p class={styles.modalSubtitle}>
-            Elige una superficie de tablero o reanuda la posición actual.
+            Personaliza el tablero, el premove o reanuda la posición actual.
           </p>
 
           <div>
             <div class={styles.statLabel} style={{ 'margin-bottom': '8px' }}>
-              Superficie del tablero
+              Tema del tablero
             </div>
             <div class={styles.themeList}>
-              <For each={BOARD_THEMES}>
+              <For each={BOARD_THEMES} keyed={(t) => t.id}>
                 {(theme) => (
                   <button
                     type="button"
                     class={
-                      gameStore.themeId() === theme.id
+                      gameStore.themeId() === theme().id
                         ? `${styles.themeOption} ${styles.themeOptionActive}`
                         : styles.themeOption
                     }
-                    onClick={() => gameStore.setThemeId(theme.id)}
+                    onClick={() => gameStore.setThemeId(theme().id)}
                   >
-                    {theme.label}
+                    <span class={styles.themeSwatchMini} aria-hidden="true">
+                      <span style={{ 'background-color': theme().lightSquare }} />
+                      <span style={{ 'background-color': theme().darkSquare }} />
+                      <span style={{ 'background-color': theme().darkSquare }} />
+                      <span style={{ 'background-color': theme().lightSquare }} />
+                    </span>
+                    <span class={styles.themeOptionText}>{theme().label}</span>
                   </button>
                 )}
               </For>
             </div>
+          </div>
+
+          <div class={styles.settingToggleRow}>
+            <span class={styles.settingToggleLabel}>Premove en turno rival</span>
+            <button
+              type="button"
+              class={
+                gameStore.premoveEnabled()
+                  ? `${styles.settingToggleBtn} ${styles.settingToggleBtnActive}`
+                  : styles.settingToggleBtn
+              }
+              onClick={() => gameStore.togglePremoveEnabled()}
+            >
+              {gameStore.premoveEnabled() ? 'Activado' : 'Desactivado'}
+            </button>
           </div>
 
           <div class={styles.modalActions}>
@@ -150,6 +171,8 @@ export function GameOverModal() {
 
   const fullMoves = createMemo(() => Math.ceil(gameStore.history().length / 2));
 
+  const accuracySummary = createMemo(() => gameStore.getAccuracySummary());
+
   const qualityCounts = createMemo(() => {
     const h = gameStore.history();
     let brillantes = 0;
@@ -176,18 +199,22 @@ export function GameOverModal() {
               <span class={styles.statValue}>{summary().winner}</span>
             </div>
             <div class={styles.statTile}>
-              <span class={styles.statLabel}>Jugadas</span>
-              <span class={styles.statValue}>{fullMoves()}</span>
+              <span class={styles.statLabel}>Prec. Blancas</span>
+              <span class={styles.statValue}>
+                {accuracySummary().white !== null ? `${accuracySummary().white}%` : '—'}
+              </span>
             </div>
             <div class={styles.statTile}>
-              <span class={styles.statLabel}>Medias jug.</span>
-              <span class={styles.statValue}>{gameStore.history().length}</span>
+              <span class={styles.statLabel}>Prec. Negras</span>
+              <span class={styles.statValue}>
+                {accuracySummary().black !== null ? `${accuracySummary().black}%` : '—'}
+              </span>
             </div>
           </div>
 
           <div class={styles.qualitySummaryRow}>
             <div class={styles.statTile}>
-              <span class={styles.statLabel}>Brillantes</span>
+              <span class={styles.statLabel}>Brillantes ({fullMoves()} j.)</span>
               <span class={`${styles.statValue} ${styles.statValueBrillante}`}>
                 {qualityCounts().brillantes}
               </span>

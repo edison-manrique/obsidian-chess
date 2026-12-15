@@ -96,12 +96,15 @@
 
 .themeList {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .themeOption {
-  padding: 10px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hairline);
   background-color: var(--bg-canvas);
@@ -109,13 +112,70 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  text-align: center;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.themeOption:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 
 .themeOptionActive {
   border-color: var(--accent-brass);
   color: var(--text-primary);
   background-color: rgba(240, 185, 11, 0.16);
+}
+
+.themeSwatchMini {
+  display: grid;
+  grid-template-columns: repeat(2, 10px);
+  grid-template-rows: repeat(2, 10px);
+  border-radius: 2px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+}
+
+.themeOptionText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settingToggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+}
+
+.settingToggleLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.settingToggleBtn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settingToggleBtnActive {
+  border-color: var(--accent-brass);
+  color: var(--accent-brass);
+  background-color: rgba(240, 185, 11, 0.14);
 }
 
 .qualitySummaryRow {

@@ -15,34 +15,44 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border-hairline);
   flex-shrink: 0;
+}
+
+.dockTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
 }
 
 .dockTitle {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 15.5px;
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: -0.01em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dockHeaderActions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .iconBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hairline);
   background-color: var(--bg-surface-elevated);
@@ -92,6 +102,38 @@
   white-space: nowrap;
 }
 
+.sectionMetaGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.miniHeaderBtn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.miniHeaderBtn:hover:not(:disabled) {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.miniHeaderBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .segmentedRow {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -128,14 +170,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   margin-top: 8px;
 }
 
 .selectInput {
   flex: 1 1 auto;
+  min-width: 0;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hairline);
   background-color: var(--bg-canvas);
@@ -146,15 +189,16 @@
 
 .toggleSwitchBtn {
   height: 32px;
-  padding: 0 12px;
+  padding: 0 9px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hairline);
   background-color: var(--bg-surface-elevated);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: all 140ms ease;
 }
 
@@ -162,6 +206,110 @@
   border-color: rgba(240, 185, 11, 0.55);
   background-color: rgba(240, 185, 11, 0.14);
   color: var(--accent-brass);
+}
+
+.themePopover {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--bg-canvas);
+  flex-shrink: 0;
+}
+
+.themePopoverHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.themeCloseBtn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.themeCloseBtn:hover {
+  color: var(--text-primary);
+}
+
+.themeSwatchGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.themeSwatchBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.themeSwatchBtn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.themeSwatchBtnActive {
+  border-color: var(--accent-brass);
+  background-color: rgba(240, 185, 11, 0.12);
+  color: var(--text-primary);
+}
+
+.swatchMiniBoard {
+  display: grid;
+  grid-template-columns: repeat(2, 9px);
+  grid-template-rows: repeat(2, 9px);
+  border-radius: 2px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+
+.swatchLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.premoveBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  margin-bottom: 6px;
+  border-radius: var(--radius-sm);
+  background-color: rgba(246, 70, 93, 0.14);
+  border: 1px solid rgba(246, 70, 93, 0.45);
+  color: #fda4af;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.premoveCancelBtn {
+  border: 1px solid rgba(246, 70, 93, 0.5);
+  background-color: rgba(246, 70, 93, 0.18);
+  color: #ffe4e6;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .pvList {
@@ -478,6 +626,25 @@
   .dockColumn {
     height: auto;
     max-height: none;
+  }
+
+  .dockHeader {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .dockTitle {
+    font-size: 15px;
+  }
+
+  .dockHeaderActions {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .iconBtn {
+    width: 30px;
+    height: 30px;
   }
 
   .movesScroll {

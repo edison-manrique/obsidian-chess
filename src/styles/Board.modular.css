@@ -56,11 +56,11 @@
   pointer-events: none;
 }
 
-.evalLabelTop {
+.evalLabelOnBlack {
   color: #EAECEF;
 }
 
-.evalLabelBottom {
+.evalLabelOnWhite {
   color: #0B0E11;
 }
 

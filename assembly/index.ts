@@ -44,6 +44,17 @@ import {
   STATUS_STALEMATE,
 } from './types';
 import { initZobristTables } from './zobrist';
+import {
+  classifyMoveWasm,
+  computeHangingMask,
+  computeMoveAccuracyPct,
+  computePremoveMask,
+  initClassifierMemory,
+  isTacticalSacrificeOnCurrentBoard,
+  isTacticalSacrificeWithPreMask as checkSacrificeWithPreMask,
+  seeSquareOnCurrentBoard,
+  winProbabilityPct,
+} from './classifier';
 
 let initialized: bool = false;
 
@@ -53,6 +64,7 @@ export function initEngine(): void {
     initZobristTables();
     initBoardMemory();
     initMovegenTables();
+    initClassifierMemory();
     initialized = true;
   }
   resetToStartPos();
@@ -65,6 +77,7 @@ export function resetArenaAndInit(): void {
   initZobristTables();
   initBoardMemory();
   initMovegenTables();
+  initClassifierMemory();
   initialized = true;
   resetToStartPos();
   refreshCurrentLegalMoves();
@@ -219,4 +232,95 @@ export function perft(depth: i32): u32 {
 
 export function perft64(depth: i32): u64 {
   return runPerft(depth);
+}
+
+export function getWinProbabilityPct(cp: i32, mate: i32, hasMate: i32): f64 {
+  return winProbabilityPct(cp, mate, hasMate);
+}
+
+export function getMoveAccuracyPct(
+  moverColor: i32,
+  preWhiteCp: i32,
+  preWhiteMate: i32,
+  preHasMate: i32,
+  postWhiteCp: i32,
+  postWhiteMate: i32,
+  postHasMate: i32
+): f64 {
+  return computeMoveAccuracyPct(
+    moverColor,
+    preWhiteCp,
+    preWhiteMate,
+    preHasMate,
+    postWhiteCp,
+    postWhiteMate,
+    postHasMate
+  );
+}
+
+export function seeSquare(sq: i32, attackerSide: i32, targetPieceType: i32): i32 {
+  return seeSquareOnCurrentBoard(sq, attackerSide as u8, targetPieceType as u8);
+}
+
+export function getHangingMaskLo(color: i32): u32 {
+  return computeHangingMask(color as u8) as u32;
+}
+
+export function getHangingMaskHi(color: i32): u32 {
+  return (computeHangingMask(color as u8) >> 32) as u32;
+}
+
+export function isTacticalSacrifice(toSq: i32, movedPiece: i32, capturedPiece: i32): i32 {
+  return isTacticalSacrificeOnCurrentBoard(toSq, movedPiece as u8, capturedPiece as u8);
+}
+
+export function isTacticalSacrificeWithPreMask(
+  toSq: i32,
+  movedPiece: i32,
+  capturedPiece: i32,
+  preLo: u32,
+  preHi: u32
+): i32 {
+  const mask: u64 = ((preHi as u64) << 32) | (preLo as u64);
+  return checkSacrificeWithPreMask(toSq, movedPiece as u8, capturedPiece as u8, mask);
+}
+
+export function classifyMove(
+  moverColor: i32,
+  isTopMove: i32,
+  preWhiteCp: i32,
+  preWhiteMate: i32,
+  preHasMate: i32,
+  secondWhiteCp: i32,
+  secondWhiteMate: i32,
+  secondHasMate: i32,
+  hasSecond: i32,
+  postWhiteCp: i32,
+  postWhiteMate: i32,
+  postHasMate: i32,
+  isSacrifice: i32
+): i32 {
+  return classifyMoveWasm(
+    moverColor,
+    isTopMove,
+    preWhiteCp,
+    preWhiteMate,
+    preHasMate,
+    secondWhiteCp,
+    secondWhiteMate,
+    secondHasMate,
+    hasSecond,
+    postWhiteCp,
+    postWhiteMate,
+    postHasMate,
+    isSacrifice
+  );
+}
+
+export function getPremoveMaskLo(fromSq: i32, moverColor: i32): u32 {
+  return computePremoveMask(fromSq, moverColor as u8) as u32;
+}
+
+export function getPremoveMaskHi(fromSq: i32, moverColor: i32): u32 {
+  return (computePremoveMask(fromSq, moverColor as u8) >> 32) as u32;
 }

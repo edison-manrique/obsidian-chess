@@ -86,6 +86,8 @@ export const DIFFICULTY_PRESETS: Record<DifficultyId, DifficultyPreset> = {
   },
 };
 
+export const DIFFICULTY_LIST: DifficultyPreset[] = Object.values(DIFFICULTY_PRESETS);
+
 export interface LegalMove {
   index: number;
   raw: number;
@@ -129,6 +131,7 @@ export interface MoveRecord {
   evalCp: number | null;
   evalMate: number | null;
   quality: MoveQuality;
+  accuracy: number | null;
 }
 
 export interface PvLine {
@@ -180,36 +183,78 @@ export interface BoardTheme {
   lastMoveDark: string;
 }
 
+export const DEFAULT_THEME_ID = 'esmeralda';
+
 export const BOARD_THEMES: BoardTheme[] = [
   {
-    id: 'obsidian-gold',
-    label: 'Obsidiana y Oro',
-    lightSquare: '#DFBF6E',
-    darkSquare: '#232832',
-    coordLight: '#232832',
-    coordDark: '#DFBF6E',
-    lastMoveLight: 'rgba(240, 185, 11, 0.44)',
-    lastMoveDark: 'rgba(240, 185, 11, 0.32)',
+    id: 'esmeralda',
+    label: 'Esmeralda Torneo',
+    lightSquare: '#EEEED2',
+    darkSquare: '#769656',
+    coordLight: '#5C7742',
+    coordDark: '#EEEED2',
+    lastMoveLight: 'rgba(246, 246, 105, 0.52)',
+    lastMoveDark: 'rgba(186, 202, 43, 0.56)',
   },
   {
-    id: 'walnut',
+    id: 'nogal',
     label: 'Nogal Clásico',
-    lightSquare: '#EAE0CE',
-    darkSquare: '#7C5D43',
-    coordLight: '#7C5D43',
-    coordDark: '#EAE0CE',
-    lastMoveLight: 'rgba(240, 185, 11, 0.46)',
-    lastMoveDark: 'rgba(240, 185, 11, 0.36)',
+    lightSquare: '#F0D9B5',
+    darkSquare: '#B58863',
+    coordLight: '#8B6547',
+    coordDark: '#F0D9B5',
+    lastMoveLight: 'rgba(205, 210, 106, 0.54)',
+    lastMoveDark: 'rgba(170, 162, 58, 0.52)',
   },
   {
-    id: 'slate',
+    id: 'obsidiana-champan',
+    label: 'Obsidiana Champán',
+    lightSquare: '#DFD5BE',
+    darkSquare: '#39404E',
+    coordLight: '#39404E',
+    coordDark: '#DFD5BE',
+    lastMoveLight: 'rgba(232, 189, 86, 0.42)',
+    lastMoveDark: 'rgba(232, 189, 86, 0.34)',
+  },
+  {
+    id: 'oceano',
+    label: 'Océano Nórdico',
+    lightSquare: '#DEE3E6',
+    darkSquare: '#5E7C99',
+    coordLight: '#49647D',
+    coordDark: '#DEE3E6',
+    lastMoveLight: 'rgba(104, 184, 232, 0.44)',
+    lastMoveDark: 'rgba(104, 184, 232, 0.36)',
+  },
+  {
+    id: 'grafito',
     label: 'Pizarra Grafito',
-    lightSquare: '#D6DBE2',
-    darkSquare: '#3F4A59',
-    coordLight: '#3F4A59',
-    coordDark: '#D6DBE2',
-    lastMoveLight: 'rgba(240, 185, 11, 0.44)',
-    lastMoveDark: 'rgba(240, 185, 11, 0.34)',
+    lightSquare: '#D8DCE3',
+    darkSquare: '#475264',
+    coordLight: '#384252',
+    coordDark: '#D8DCE3',
+    lastMoveLight: 'rgba(240, 185, 11, 0.38)',
+    lastMoveDark: 'rgba(240, 185, 11, 0.3)',
+  },
+  {
+    id: 'caoba',
+    label: 'Caoba Real',
+    lightSquare: '#EFE0CA',
+    darkSquare: '#8E4B3B',
+    coordLight: '#70392B',
+    coordDark: '#EFE0CA',
+    lastMoveLight: 'rgba(235, 196, 94, 0.46)',
+    lastMoveDark: 'rgba(235, 196, 94, 0.38)',
+  },
+  {
+    id: 'amatista',
+    label: 'Amatista Nocturna',
+    lightSquare: '#E7E1EF',
+    darkSquare: '#695884',
+    coordLight: '#504269',
+    coordDark: '#E7E1EF',
+    lastMoveLight: 'rgba(176, 148, 240, 0.44)',
+    lastMoveDark: 'rgba(176, 148, 240, 0.36)',
   },
 ];
 

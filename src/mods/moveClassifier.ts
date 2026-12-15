@@ -11,6 +11,8 @@ import {
   type PlayerColor,
 } from './types';
 
+import type { ChessWasmEngine } from './wasmEngine';
+
 export interface QualityMeta {
   id: Exclude<MoveQuality, null>;
   symbol: string;
@@ -93,7 +95,7 @@ export function pieceCentipawnValue(pieceCode: number): number {
   return 0;
 }
 
-/** Standard expected score / win probability in [0, 1] from a side's centipawn/mate perspective */
+/** Standard Lichess expected score / win probability in [0, 1] from a side's centipawn/mate perspective */
 export function computeWinProbability(cp: number | null, mate: number | null): number {
   if (mate !== null) {
     return mate > 0 ? 1 : 0;
@@ -101,6 +103,44 @@ export function computeWinProbability(cp: number | null, mate: number | null): n
   if (cp === null) return 0.5;
   const clamped = Math.max(-1500, Math.min(1500, cp));
   return 1 / (1 + Math.exp(-0.00368208 * clamped));
+}
+
+export function computeMoveAccuracy(
+  moverColor: PlayerColor,
+  preWhiteCp: number | null,
+  preWhiteMate: number | null,
+  postWhiteCp: number | null,
+  postWhiteMate: number | null,
+  wasmEngine?: ChessWasmEngine | null
+): number | null {
+  if (
+    (preWhiteCp === null && preWhiteMate === null) ||
+    (postWhiteCp === null && postWhiteMate === null)
+  ) {
+    return null;
+  }
+  if (wasmEngine) {
+    return wasmEngine.getMoveAccuracyPct(
+      moverColor,
+      preWhiteCp,
+      preWhiteMate,
+      postWhiteCp,
+      postWhiteMate
+    );
+  }
+  const sign = moverColor === COLOR_WHITE ? 1 : -1;
+  const winBefore =
+    computeWinProbability(
+      preWhiteCp !== null ? preWhiteCp * sign : null,
+      preWhiteMate !== null ? preWhiteMate * sign : null
+    ) * 100;
+  const winAfter =
+    computeWinProbability(
+      postWhiteCp !== null ? postWhiteCp * sign : null,
+      postWhiteMate !== null ? postWhiteMate * sign : null
+    ) * 100;
+  const diff = Math.max(0, winBefore - winAfter);
+  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * diff) - 3.1669));
 }
 
 /** Detects whether a played move places a higher-value piece onto an opponent-attacked square without equal material compensation */
@@ -150,12 +190,36 @@ function toMoverPerspective(
   };
 }
 
-export function classifyMove(input: ClassifyMoveInput): MoveQuality {
+export function classifyMove(
+  input: ClassifyMoveInput,
+  wasmEngine?: ChessWasmEngine | null
+): MoveQuality {
   if (input.postWhiteCp === null && input.postWhiteMate === null) {
     return null;
   }
   if (input.preWhiteCp === null && input.preWhiteMate === null) {
     return null;
+  }
+
+  const isTopMove =
+    input.bestUci !== null &&
+    input.playedUci.trim().toLowerCase() === input.bestUci.trim().toLowerCase();
+  const moverSign = input.moverColor === COLOR_WHITE ? 1 : -1;
+  const materialDeltaMover = input.materialDeltaWhiteCp * moverSign;
+  const sacrifice = input.isSacrificeMove || materialDeltaMover <= -150;
+
+  if (wasmEngine) {
+    return wasmEngine.classifyMove({
+      moverColor: input.moverColor,
+      isTopMove,
+      preWhiteCp: input.preWhiteCp,
+      preWhiteMate: input.preWhiteMate,
+      secondWhiteCp: input.secondWhiteCp,
+      secondWhiteMate: input.secondWhiteMate,
+      postWhiteCp: input.postWhiteCp,
+      postWhiteMate: input.postWhiteMate,
+      isSacrifice: sacrifice,
+    });
   }
 
   const pre = toMoverPerspective(input.moverColor, input.preWhiteCp, input.preWhiteMate);
@@ -165,11 +229,6 @@ export function classifyMove(input: ClassifyMoveInput): MoveQuality {
   const winAfter = computeWinProbability(post.cp, post.mate);
   const winLoss = Math.max(0, winBefore - winAfter);
 
-  const moverSign = input.moverColor === COLOR_WHITE ? 1 : -1;
-  const materialDeltaMover = input.materialDeltaWhiteCp * moverSign;
-  const sacrifice = input.isSacrificeMove || materialDeltaMover <= -150;
-
-  // Missed mate or walked into forced mate against self
   if (post.mate !== null && post.mate < 0 && (pre.mate === null || pre.mate > 0)) {
     return 'grave';
   }
@@ -177,12 +236,10 @@ export function classifyMove(input: ClassifyMoveInput): MoveQuality {
     return 'grave';
   }
 
-  // Brilliant: true sacrifice that preserves or improves winning/equal chances
-  if (sacrifice && winLoss <= 0.025 && winAfter >= 0.44) {
+  if (sacrifice && winLoss <= 0.025 && winAfter >= 0.44 && winBefore <= 0.96) {
     return 'brillante';
   }
 
-  // Great: only winning/drawing move with large gap over 2nd best, or decisive turnaround
   let secondGap = 0;
   if (input.secondWhiteCp !== null || input.secondWhiteMate !== null) {
     const second = toMoverPerspective(
@@ -193,10 +250,6 @@ export function classifyMove(input: ClassifyMoveInput): MoveQuality {
     const winSecond = computeWinProbability(second.cp, second.mate);
     secondGap = winBefore - winSecond;
   }
-
-  const isTopMove =
-    input.bestUci !== null &&
-    input.playedUci.trim().toLowerCase() === input.bestUci.trim().toLowerCase();
 
   if (
     winLoss <= 0.015 &&

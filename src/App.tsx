@@ -46,6 +46,8 @@ export default function App() {
         if (state === 'playing') {
           if (gameStore.pendingPromotion()) {
             gameStore.cancelPromotion();
+          } else if (ev.key === 'Escape' && gameStore.premove() !== null) {
+            gameStore.clearPremove();
           } else {
             gameStore.pauseSession();
           }

@@ -5,7 +5,9 @@ import {
   computeWinProbability,
   isTacticalSacrifice,
 } from '../src/mods/moveClassifier';
+import { ChessWasmEngine } from '../src/mods/wasmEngine';
 import {
+  algebraicToSquare,
   BLACK_BIT,
   COLOR_BLACK,
   COLOR_WHITE,
@@ -13,6 +15,7 @@ import {
   PIECE_KING,
   PIECE_PAWN,
   PIECE_QUEEN,
+  PIECE_ROOK,
 } from '../src/mods/types';
 
 test('computeWinProbability maps equal, winning, losing, and mate scores smoothly', () => {
@@ -193,6 +196,171 @@ test('isTacticalSacrifice identifies minor/major pieces placed on enemy-attacked
   );
   assert.equal(
     isTacticalSacrifice(PIECE_QUEEN, BLACK_BIT | PIECE_QUEEN, h7Sq, attackMap, COLOR_WHITE),
+    false
+  );
+});
+
+test('WASM classifier, accuracy, bitboard SEE sacrifice, and premove targets work accurately', async () => {
+  const engine = await ChessWasmEngine.create();
+
+  // Win probability & Lichess accuracy curve inside WASM
+  assert.ok(Math.abs(engine.getWinProbabilityPct(0, null) - 50) < 0.05);
+  assert.ok(engine.getWinProbabilityPct(300, null) > 74);
+  assert.equal(engine.getWinProbabilityPct(null, 2), 100);
+  assert.equal(engine.getWinProbabilityPct(null, -2), 0);
+
+  const perfectAcc = engine.getMoveAccuracyPct(COLOR_WHITE, 25, null, 25, null);
+  assert.ok(perfectAcc >= 99.9);
+  const blunderAcc = engine.getMoveAccuracyPct(COLOR_WHITE, 120, null, -500, null);
+  assert.ok(blunderAcc < 35);
+
+  // Move quality classification inside WASM
+  assert.equal(
+    classifyMove(
+      {
+        moverColor: COLOR_WHITE,
+        playedUci: 'd3h7',
+        bestUci: 'd3h7',
+        preWhiteCp: 140,
+        preWhiteMate: null,
+        secondWhiteCp: 90,
+        secondWhiteMate: null,
+        postWhiteCp: 170,
+        postWhiteMate: null,
+        materialDeltaWhiteCp: 100,
+        isSacrificeMove: true,
+      },
+      engine
+    ),
+    'brillante'
+  );
+  assert.equal(
+    classifyMove(
+      {
+        moverColor: COLOR_WHITE,
+        playedUci: 'e4e5',
+        bestUci: 'e4e5',
+        preWhiteCp: 240,
+        preWhiteMate: null,
+        secondWhiteCp: -40,
+        secondWhiteMate: null,
+        postWhiteCp: 245,
+        postWhiteMate: null,
+        materialDeltaWhiteCp: 0,
+        isSacrificeMove: false,
+      },
+      engine
+    ),
+    'genial'
+  );
+  assert.equal(
+    classifyMove(
+      {
+        moverColor: COLOR_WHITE,
+        playedUci: 'f2f3',
+        bestUci: 'g1f3',
+        preWhiteCp: 30,
+        preWhiteMate: null,
+        secondWhiteCp: 20,
+        secondWhiteMate: null,
+        postWhiteCp: -230,
+        postWhiteMate: null,
+        materialDeltaWhiteCp: 0,
+        isSacrificeMove: false,
+      },
+      engine
+    ),
+    'error'
+  );
+
+  // Greek Gift (Bxh7+): Bishop on h7 only defended by Black King on g8 -> true SEE sacrifice
+  assert.equal(
+    engine.loadFEN('r1bq1rk1/ppp2ppp/2n1pn2/3p4/3P4/2NBPN2/PPP2PPP/R1BQK2R w KQ - 0 8'),
+    true
+  );
+  const greekMove = engine.playUCI('d3h7');
+  assert.ok(greekMove);
+  assert.equal(
+    engine.isTacticalSacrifice(
+      greekMove.move.to,
+      greekMove.move.movedPiece,
+      greekMove.move.capturedPiece
+    ),
+    true
+  );
+
+  // With Nf6 attacking h7, Black wins the Queen outright via Nxh7 (900cp)
+  assert.equal(
+    engine.loadFEN('r1bq1rk1/ppp2ppp/2n1pn2/3p3Q/3P4/2NBPN2/PPP2PPP/R1B1K2R w KQ - 0 8'),
+    true
+  );
+  const qxh7Sac = engine.playUCI('h5h7');
+  assert.ok(qxh7Sac);
+  assert.equal(engine.seeSquare(qxh7Sac.move.to, COLOR_BLACK, PIECE_QUEEN), 900);
+  assert.equal(
+    engine.isTacticalSacrifice(
+      qxh7Sac.move.to,
+      qxh7Sac.move.movedPiece,
+      qxh7Sac.move.capturedPiece
+    ),
+    true
+  );
+
+  // Without Nf6, only Black King on g8 attacks h7 while Bd3 defends it -> 0cp SEE loss, not a sacrifice
+  assert.equal(
+    engine.loadFEN('r1bq1rk1/pppn1ppp/2n1p3/3p3Q/3P4/2NBPN2/PPP2PPP/R1B1K2R w KQ - 0 8'),
+    true
+  );
+  const qxh7Safe = engine.playUCI('h5h7');
+  assert.ok(qxh7Safe);
+  assert.equal(engine.seeSquare(qxh7Safe.move.to, COLOR_BLACK, PIECE_QUEEN), 0);
+  assert.equal(
+    engine.isTacticalSacrifice(
+      qxh7Safe.move.to,
+      qxh7Safe.move.movedPiece,
+      qxh7Safe.move.capturedPiece
+    ),
+    false
+  );
+
+  // Premove geometry from startpos
+  engine.reset();
+  const e2 = algebraicToSquare('e2');
+  const e2Targets = engine.getPremoveTargets(e2, COLOR_WHITE);
+  assert.ok(e2Targets.includes(algebraicToSquare('e3')));
+  assert.ok(e2Targets.includes(algebraicToSquare('e4')));
+  assert.ok(e2Targets.includes(algebraicToSquare('d3')));
+  assert.ok(e2Targets.includes(algebraicToSquare('f3')));
+  assert.equal(e2Targets.length, 4);
+
+  const a1 = algebraicToSquare('a1');
+  const a1Targets = engine.getPremoveTargets(a1, COLOR_WHITE);
+  assert.equal(a1Targets.length, 14);
+  assert.ok(a1Targets.includes(algebraicToSquare('a8')));
+  assert.ok(a1Targets.includes(algebraicToSquare('h1')));
+
+  const e1 = algebraicToSquare('e1');
+  const e1Targets = engine.getPremoveTargets(e1, COLOR_WHITE);
+  assert.ok(e1Targets.includes(algebraicToSquare('g1')));
+  assert.ok(e1Targets.includes(algebraicToSquare('c1')));
+  assert.ok(e1Targets.includes(algebraicToSquare('e2')));
+
+  // Pre-existing hanging piece (e.g. Knight on d4 attacked by Pawn on e5) should NOT make quiet a2-a3 a sacrifice
+  assert.equal(
+    engine.loadFEN('4k3/8/8/4p3/3N4/8/P7/4K3 w - - 0 1'),
+    true
+  );
+  const preMask = engine.getHangingMask(COLOR_WHITE);
+  assert.ok(preMask.lo !== 0 || preMask.hi !== 0);
+  const quietMove = engine.playUCI('a2a3');
+  assert.ok(quietMove);
+  assert.equal(
+    engine.isTacticalSacrifice(
+      quietMove.move.to,
+      quietMove.move.movedPiece,
+      quietMove.move.capturedPiece,
+      preMask
+    ),
     false
   );
 });

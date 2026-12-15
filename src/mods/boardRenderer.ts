@@ -17,8 +17,11 @@ export interface BoardRenderState {
   board: Uint8Array;
   flipped: boolean;
   turn: PlayerColor;
+  playerColor: PlayerColor;
   selectedSq: number | null;
   legalMovesFromSelected: LegalMove[];
+  premove: { from: number; to: number } | null;
+  premoveTargetsFromSelected: number[];
   lastMove: { from: number; to: number } | null;
   lastMoveQuality: MoveQuality;
   checkSq: number | null;
@@ -29,11 +32,16 @@ export interface BoardRenderState {
   attackMap: Uint8Array | null;
   showThreatMap: boolean;
   interactive: boolean;
+  canPremove: boolean;
 }
 
 export interface BoardInteractionCallbacks {
   onSelectSquare: (sq: number | null) => void;
   onAttemptMove: (from: number, to: number) => void;
+  onSetPremove: (from: number, to: number) => void;
+  onClearPremove: () => void;
+  getLegalMovesFrom: (fromSq: number) => LegalMove[];
+  getPremoveTargetsFrom: (fromSq: number) => number[];
 }
 
 interface SlidePiece {
@@ -90,6 +98,8 @@ export class ChessBoardRenderer {
   private hoverSq: number | null = null;
   private sparks = new Float32Array(MAX_SPARKS * SPARK_STRIDE);
   private sparkCursor = 0;
+  private boardLayer: HTMLCanvasElement | null = null;
+  private boardLayerKey = '';
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -124,8 +134,10 @@ export class ChessBoardRenderer {
     }
 
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
   }
 
@@ -135,10 +147,14 @@ export class ChessBoardRenderer {
       this.rafId = null;
     }
     this.atlas.dispose();
+    this.boardLayer = null;
+    this.boardLayerKey = '';
     this.resizeObserver?.disconnect();
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerCancel);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
   }
 
@@ -360,47 +376,130 @@ export class ChessBoardRenderer {
     };
   }
 
+  private handleContextMenu = (ev: MouseEvent): void => {
+    ev.preventDefault();
+    this.drag = null;
+    this.state.selectedSq = null;
+    this.state.legalMovesFromSelected = [];
+    this.state.premoveTargetsFromSelected = [];
+    this.callbacks.onSelectSquare(null);
+    this.callbacks.onClearPremove();
+    this.requestFrame();
+  };
+
   private handlePointerDown = (ev: PointerEvent): void => {
-    if (!this.state.interactive || ev.button !== 0) return;
+    if (ev.button === 2) {
+      ev.preventDefault();
+      this.drag = null;
+      this.state.selectedSq = null;
+      this.state.legalMovesFromSelected = [];
+      this.state.premoveTargetsFromSelected = [];
+      this.callbacks.onSelectSquare(null);
+      this.callbacks.onClearPremove();
+      this.requestFrame();
+      return;
+    }
+    if (ev.button !== 0) return;
+
+    const canAct = this.state.interactive || this.state.canPremove;
+    if (!canAct) return;
+
     const hit = this.clientToSquare(ev.clientX, ev.clientY);
     if (!hit) return;
 
     const { sq, xCss, yCss } = hit;
     const piece = this.state.board[sq];
-    const isFriendly =
-      piece !== EMPTY && ((piece & BLACK_BIT) !== 0 ? 1 : 0) === this.state.turn;
 
-    if (this.state.selectedSq !== null && this.state.selectedSq !== sq) {
-      const legalTarget = this.state.legalMovesFromSelected.some((m) => m.to === sq);
-      if (legalTarget) {
-        this.callbacks.onAttemptMove(this.state.selectedSq, sq);
-        return;
+    if (this.state.interactive) {
+      const isFriendly =
+        piece !== EMPTY && ((piece & BLACK_BIT) !== 0 ? 1 : 0) === this.state.turn;
+
+      if (this.state.selectedSq !== null && this.state.selectedSq !== sq) {
+        const prevFrom = this.state.selectedSq;
+        const legalMoves =
+          this.state.legalMovesFromSelected.length > 0
+            ? this.state.legalMovesFromSelected
+            : this.callbacks.getLegalMovesFrom(prevFrom);
+        const legalTarget = legalMoves.some((m) => m.to === sq);
+        if (legalTarget) {
+          this.state.selectedSq = null;
+          this.state.legalMovesFromSelected = [];
+          this.callbacks.onAttemptMove(prevFrom, sq);
+          return;
+        }
       }
+
+      if (isFriendly) {
+        this.state.selectedSq = sq;
+        this.state.legalMovesFromSelected = this.callbacks.getLegalMovesFrom(sq);
+        this.callbacks.onSelectSquare(sq);
+        this.drag = {
+          piece,
+          fromSq: sq,
+          xCss,
+          yCss,
+          active: false,
+          startX: xCss,
+          startY: yCss,
+        };
+        this.requestFrame();
+      } else {
+        this.state.selectedSq = null;
+        this.state.legalMovesFromSelected = [];
+        this.callbacks.onSelectSquare(null);
+        this.requestFrame();
+      }
+      return;
     }
 
-    if (isFriendly) {
-      this.callbacks.onSelectSquare(sq);
-      this.drag = {
-        piece,
-        fromSq: sq,
-        xCss,
-        yCss,
-        active: false,
-        startX: xCss,
-        startY: yCss,
-      };
-      this.requestFrame();
-    } else {
-      this.callbacks.onSelectSquare(null);
+    // Premove interaction while waiting for opponent
+    if (this.state.canPremove) {
+      const isPlayerPiece =
+        piece !== EMPTY && ((piece & BLACK_BIT) !== 0 ? 1 : 0) === this.state.playerColor;
+
+      if (this.state.selectedSq !== null && this.state.selectedSq !== sq) {
+        const prevFrom = this.state.selectedSq;
+        const targets =
+          this.state.premoveTargetsFromSelected.length > 0
+            ? this.state.premoveTargetsFromSelected
+            : this.callbacks.getPremoveTargetsFrom(prevFrom);
+        if (targets.includes(sq)) {
+          this.state.selectedSq = null;
+          this.state.premoveTargetsFromSelected = [];
+          this.callbacks.onSetPremove(prevFrom, sq);
+          return;
+        }
+      }
+
+      if (isPlayerPiece) {
+        this.state.selectedSq = sq;
+        this.state.premoveTargetsFromSelected = this.callbacks.getPremoveTargetsFrom(sq);
+        this.callbacks.onSelectSquare(sq);
+        this.drag = {
+          piece,
+          fromSq: sq,
+          xCss,
+          yCss,
+          active: false,
+          startX: xCss,
+          startY: yCss,
+        };
+        this.requestFrame();
+      } else {
+        this.state.selectedSq = null;
+        this.state.premoveTargetsFromSelected = [];
+        this.callbacks.onSelectSquare(null);
+        this.callbacks.onClearPremove();
+        this.requestFrame();
+      }
     }
   };
 
   private handlePointerMove = (ev: PointerEvent): void => {
-    const rect = this.canvas.getBoundingClientRect();
-    const xCss = ((ev.clientX - rect.left) / (rect.width || 1)) * this.cssSize;
-    const yCss = ((ev.clientY - rect.top) / (rect.height || 1)) * this.cssSize;
-
     if (this.drag) {
+      const rect = this.canvas.getBoundingClientRect();
+      const xCss = ((ev.clientX - rect.left) / (rect.width || 1)) * this.cssSize;
+      const yCss = ((ev.clientY - rect.top) / (rect.height || 1)) * this.cssSize;
       const dist = Math.hypot(xCss - this.drag.startX, yCss - this.drag.startY);
       if (dist > 4) {
         this.drag.active = true;
@@ -414,7 +513,10 @@ export class ChessBoardRenderer {
       return;
     }
 
-    if (this.state.interactive) {
+    if (
+      this.state.selectedSq !== null &&
+      (this.state.interactive || this.state.canPremove)
+    ) {
       const hit = this.clientToSquare(ev.clientX, ev.clientY);
       const nextHover = hit ? hit.sq : null;
       if (nextHover !== this.hoverSq) {
@@ -432,23 +534,104 @@ export class ChessBoardRenderer {
     if (drag.active) {
       const hit = this.clientToSquare(ev.clientX, ev.clientY);
       if (hit && hit.sq !== drag.fromSq) {
-        const isLegal = this.state.legalMovesFromSelected.some((m) => m.to === hit.sq);
-        if (isLegal) {
-          this.lastDraggedMove = { from: drag.fromSq, to: hit.sq };
-          this.callbacks.onAttemptMove(drag.fromSq, hit.sq);
-          return;
+        if (this.state.interactive) {
+          const isLegal = this.state.legalMovesFromSelected.some((m) => m.to === hit.sq);
+          if (isLegal) {
+            this.lastDraggedMove = { from: drag.fromSq, to: hit.sq };
+            this.state.selectedSq = null;
+            this.state.legalMovesFromSelected = [];
+            this.callbacks.onAttemptMove(drag.fromSq, hit.sq);
+            return;
+          }
+        } else if (this.state.canPremove) {
+          if (this.state.premoveTargetsFromSelected.includes(hit.sq)) {
+            this.state.selectedSq = null;
+            this.state.premoveTargetsFromSelected = [];
+            this.callbacks.onSetPremove(drag.fromSq, hit.sq);
+            return;
+          }
         }
       }
     }
     this.requestFrame();
   };
 
+  private handlePointerCancel = (): void => {
+    if (!this.drag && this.hoverSq === null) return;
+    this.drag = null;
+    this.hoverSq = null;
+    this.requestFrame();
+  };
+
   private handlePointerLeave = (): void => {
     if (this.hoverSq !== null) {
       this.hoverSq = null;
-      this.requestFrame();
+      if (this.state.selectedSq !== null || this.drag?.active) {
+        this.requestFrame();
+      }
     }
   };
+
+  private ensureBoardLayer(
+    size: number,
+    dpr: number,
+    theme: BoardTheme,
+    flipped: boolean
+  ): HTMLCanvasElement {
+    const key = `${size}|${dpr}|${theme.id}|${flipped ? 1 : 0}`;
+    if (this.boardLayer && this.boardLayerKey === key) {
+      return this.boardLayer;
+    }
+
+    const layer = this.boardLayer ?? document.createElement('canvas');
+    layer.width = Math.round(size * dpr);
+    layer.height = Math.round(size * dpr);
+    const lctx = layer.getContext('2d', { alpha: false });
+    if (lctx) {
+      const sqSize = size / 8;
+      lctx.save();
+      lctx.scale(dpr, dpr);
+
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const file = flipped ? 7 - col : col;
+          const rank = flipped ? row : 7 - row;
+          const isLight = ((file + rank) & 1) === 1;
+          lctx.fillStyle = isLight ? theme.lightSquare : theme.darkSquare;
+          lctx.fillRect(col * sqSize, row * sqSize, sqSize, sqSize);
+        }
+      }
+
+      const fontPx = Math.max(10, Math.round(sqSize * 0.16));
+      lctx.font = `600 ${fontPx}px "JetBrains Mono", ui-monospace, monospace`;
+      lctx.textBaseline = 'top';
+      lctx.textAlign = 'left';
+
+      for (let row = 0; row < 8; row++) {
+        const rank = flipped ? row : 7 - row;
+        const file = flipped ? 7 : 0;
+        const isLight = ((file + rank) & 1) === 1;
+        lctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
+        lctx.fillText(String(rank + 1), 4, row * sqSize + 3.5);
+      }
+
+      lctx.textBaseline = 'bottom';
+      lctx.textAlign = 'right';
+      for (let col = 0; col < 8; col++) {
+        const file = flipped ? 7 - col : col;
+        const rank = flipped ? 7 : 0;
+        const isLight = ((file + rank) & 1) === 1;
+        lctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
+        lctx.fillText(String.fromCharCode(97 + file), (col + 1) * sqSize - 4, size - 3);
+      }
+
+      lctx.restore();
+    }
+
+    this.boardLayer = layer;
+    this.boardLayerKey = key;
+    return layer;
+  }
 
   private draw(now: number): void {
     const ctx = this.ctx;
@@ -457,67 +640,92 @@ export class ChessBoardRenderer {
     const theme = this.getTheme();
 
     this.atlas.ensureSize(sqSize, this.dpr);
+    const boardLayer = this.ensureBoardLayer(size, this.dpr, theme, this.state.flipped);
 
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // 1. Squares & Highlights
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
-        const file = this.state.flipped ? 7 - col : col;
-        const rank = this.state.flipped ? row : 7 - row;
-        const sq = (rank << 3) | file;
+    // 1. Cached static checkerboard + coordinates
+    ctx.drawImage(boardLayer, 0, 0, size, size);
+
+    // 2. Dynamic square highlights (Last Move, Premove, Selected, Drag Hover, Threat Map)
+    if (this.state.lastMove) {
+      for (const sq of [this.state.lastMove.from, this.state.lastMove.to]) {
+        const file = sq & 7;
+        const rank = sq >> 3;
         const isLight = ((file + rank) & 1) === 1;
-        const x = col * sqSize;
-        const y = row * sqSize;
-
-        ctx.fillStyle = isLight ? theme.lightSquare : theme.darkSquare;
+        const { x, y } = this.squareToXY(sq);
+        ctx.fillStyle = isLight ? theme.lastMoveLight : theme.lastMoveDark;
         ctx.fillRect(x, y, sqSize, sqSize);
+      }
+    }
 
-        if (
-          this.state.lastMove &&
-          (this.state.lastMove.from === sq || this.state.lastMove.to === sq)
-        ) {
-          ctx.fillStyle = isLight ? theme.lastMoveLight : theme.lastMoveDark;
+    if (this.state.premove) {
+      for (const sq of [this.state.premove.from, this.state.premove.to]) {
+        const { x, y } = this.squareToXY(sq);
+        ctx.fillStyle = 'rgba(229, 64, 94, 0.44)';
+        ctx.fillRect(x, y, sqSize, sqSize);
+        ctx.strokeStyle = 'rgba(246, 70, 93, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, sqSize - 2, sqSize - 2);
+      }
+    }
+
+    if (this.state.selectedSq !== null) {
+      const { x, y } = this.squareToXY(this.state.selectedSq);
+      ctx.fillStyle = this.state.canPremove
+        ? 'rgba(229, 64, 94, 0.42)'
+        : 'rgba(240, 185, 11, 0.5)';
+      ctx.fillRect(x, y, sqSize, sqSize);
+      ctx.strokeStyle = this.state.canPremove
+        ? 'rgba(246, 70, 93, 0.95)'
+        : 'rgba(240, 185, 11, 0.95)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, sqSize - 2, sqSize - 2);
+    }
+
+    if (this.drag?.active && this.hoverSq !== null) {
+      const sq = this.hoverSq;
+      const isLegalTarget =
+        this.state.interactive &&
+        this.state.legalMovesFromSelected.some((m) => m.to === sq);
+      const isPremoveTarget =
+        !this.state.interactive &&
+        this.state.canPremove &&
+        this.state.premoveTargetsFromSelected.includes(sq);
+      if (isLegalTarget || isPremoveTarget) {
+        const { x, y } = this.squareToXY(sq);
+        ctx.fillStyle = isPremoveTarget
+          ? 'rgba(229, 64, 94, 0.28)'
+          : 'rgba(240, 185, 11, 0.24)';
+        ctx.fillRect(x, y, sqSize, sqSize);
+        ctx.strokeStyle = isPremoveTarget
+          ? 'rgba(246, 70, 93, 0.95)'
+          : 'rgba(240, 185, 11, 0.95)';
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(x + 1.2, y + 1.2, sqSize - 2.4, sqSize - 2.4);
+      }
+    }
+
+    if (this.state.showThreatMap && this.state.attackMap) {
+      for (let sq = 0; sq < 64; sq++) {
+        const flags = this.state.attackMap[sq];
+        if (flags === 0) continue;
+        const { x, y } = this.squareToXY(sq);
+        if (flags === 1) {
+          ctx.fillStyle = 'rgba(79, 156, 249, 0.18)';
           ctx.fillRect(x, y, sqSize, sqSize);
-        }
-
-        if (this.state.selectedSq === sq) {
-          ctx.fillStyle = 'rgba(240, 185, 11, 0.5)';
+        } else if (flags === 2) {
+          ctx.fillStyle = 'rgba(246, 70, 93, 0.2)';
           ctx.fillRect(x, y, sqSize, sqSize);
-          ctx.strokeStyle = 'rgba(240, 185, 11, 0.95)';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(x + 1, y + 1, sqSize - 2, sqSize - 2);
-        }
-
-        if (this.drag?.active && this.hoverSq === sq) {
-          const isTarget = this.state.legalMovesFromSelected.some((m) => m.to === sq);
-          if (isTarget) {
-            ctx.fillStyle = 'rgba(240, 185, 11, 0.24)';
-            ctx.fillRect(x, y, sqSize, sqSize);
-            ctx.strokeStyle = 'rgba(240, 185, 11, 0.95)';
-            ctx.lineWidth = 2.4;
-            ctx.strokeRect(x + 1.2, y + 1.2, sqSize - 2.4, sqSize - 2.4);
-          }
-        }
-
-        if (this.state.showThreatMap && this.state.attackMap) {
-          const flags = this.state.attackMap[sq];
-          if (flags === 1) {
-            ctx.fillStyle = 'rgba(79, 156, 249, 0.18)';
-            ctx.fillRect(x, y, sqSize, sqSize);
-          } else if (flags === 2) {
-            ctx.fillStyle = 'rgba(246, 70, 93, 0.2)';
-            ctx.fillRect(x, y, sqSize, sqSize);
-          } else if (flags === 3) {
-            ctx.fillStyle = 'rgba(240, 185, 11, 0.2)';
-            ctx.fillRect(x, y, sqSize, sqSize);
-          }
+        } else if (flags === 3) {
+          ctx.fillStyle = 'rgba(240, 185, 11, 0.2)';
+          ctx.fillRect(x, y, sqSize, sqSize);
         }
       }
     }
 
-    // 2. King in Check radial glow
+    // 3. King in Check radial glow
     if (this.state.checkSq !== null && this.state.checkSq >= 0) {
       const { x, y } = this.squareToXY(this.state.checkSq);
       const cx = x + sqSize * 0.5;
@@ -530,32 +738,12 @@ export class ChessBoardRenderer {
       ctx.fillRect(x, y, sqSize, sqSize);
     }
 
-    // 3. Algebraic Coordinates
-    const fontPx = Math.max(10, Math.round(sqSize * 0.16));
-    ctx.font = `600 ${fontPx}px "JetBrains Mono", ui-monospace, monospace`;
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
-
-    for (let row = 0; row < 8; row++) {
-      const rank = this.state.flipped ? row : 7 - row;
-      const file = this.state.flipped ? 7 : 0;
-      const isLight = ((file + rank) & 1) === 1;
-      ctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
-      ctx.fillText(String(rank + 1), 4, row * sqSize + 3.5);
-    }
-
-    ctx.textBaseline = 'bottom';
-    ctx.textAlign = 'right';
-    for (let col = 0; col < 8; col++) {
-      const file = this.state.flipped ? 7 - col : col;
-      const rank = this.state.flipped ? 7 : 0;
-      const isLight = ((file + rank) & 1) === 1;
-      ctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
-      ctx.fillText(String.fromCharCode(97 + file), (col + 1) * sqSize - 4, size - 3);
-    }
-
-    // 4. Legal move dots / capture rings
-    if (this.state.selectedSq !== null && this.state.legalMovesFromSelected.length > 0) {
+    // 4. Legal move dots / capture rings OR Premove target dots
+    if (
+      this.state.interactive &&
+      this.state.selectedSq !== null &&
+      this.state.legalMovesFromSelected.length > 0
+    ) {
       const seenTargets = new Set<number>();
       for (const m of this.state.legalMovesFromSelected) {
         if (seenTargets.has(m.to)) continue;
@@ -581,6 +769,25 @@ export class ChessBoardRenderer {
             : 'rgba(11, 14, 17, 0.28)';
           ctx.fill();
         }
+      }
+    } else if (
+      !this.state.interactive &&
+      this.state.canPremove &&
+      this.state.selectedSq !== null &&
+      this.state.premoveTargetsFromSelected.length > 0
+    ) {
+      for (const targetSq of this.state.premoveTargetsFromSelected) {
+        const { x, y } = this.squareToXY(targetSq);
+        const cx = x + sqSize * 0.5;
+        const cy = y + sqSize * 0.5;
+        const isHovered = this.hoverSq === targetSq;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, isHovered ? sqSize * 0.19 : sqSize * 0.13, 0, Math.PI * 2);
+        ctx.fillStyle = isHovered
+          ? 'rgba(246, 70, 93, 0.78)'
+          : 'rgba(246, 70, 93, 0.46)';
+        ctx.fill();
       }
     }
 
@@ -608,7 +815,7 @@ export class ChessBoardRenderer {
       }
     }
 
-    // 6. Static Pieces
+    // 6. Static Pieces + Premove Ghost Preview
     for (let sq = 0; sq < 64; sq++) {
       const p = this.state.board[sq];
       if (p === EMPTY) continue;
@@ -618,7 +825,28 @@ export class ChessBoardRenderer {
       const sprite = this.atlas.getSprite(p);
       if (!sprite) continue;
       const { x, y } = this.squareToXY(sq);
-      ctx.drawImage(sprite, x, y, sqSize, sqSize);
+      if (this.state.premove && this.state.premove.from === sq) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.drawImage(sprite, x, y, sqSize, sqSize);
+        ctx.restore();
+      } else {
+        ctx.drawImage(sprite, x, y, sqSize, sqSize);
+      }
+    }
+
+    if (this.state.premove) {
+      const premovePiece = this.state.board[this.state.premove.from];
+      if (premovePiece !== EMPTY && (!this.drag?.active || this.drag.fromSq !== this.state.premove.from)) {
+        const ghostSprite = this.atlas.getSprite(premovePiece);
+        if (ghostSprite) {
+          const { x, y } = this.squareToXY(this.state.premove.to);
+          ctx.save();
+          ctx.globalAlpha = 0.58;
+          ctx.drawImage(ghostSprite, x, y, sqSize, sqSize);
+          ctx.restore();
+        }
+      }
     }
 
     // 7. Sliding Pieces (with gentle physical lift & grounding shadow)

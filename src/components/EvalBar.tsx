@@ -38,6 +38,9 @@ export function EvalBar() {
   });
 
   const flipped = () => gameStore.flipped();
+  const showInTop = () => (flipped() ? whiteAdvantage() : !whiteAdvantage());
+  const contrastClass = () =>
+    whiteAdvantage() ? styles.evalLabelOnWhite : styles.evalLabelOnBlack;
 
   return (
     <div
@@ -54,11 +57,11 @@ export function EvalBar() {
         style={{ '--eval-ratio': whiteRatio().toFixed(4) }}
       />
       <div class={styles.evalMidline} />
-      <span class={styles.evalLabelTop}>
-        {!whiteAdvantage() ? formattedScore() : ''}
+      <span class={`${styles.evalLabelTop} ${contrastClass()}`} data-testid="eval-label-top">
+        {showInTop() ? formattedScore() : ''}
       </span>
-      <span class={styles.evalLabelBottom}>
-        {whiteAdvantage() ? formattedScore() : ''}
+      <span class={`${styles.evalLabelBottom} ${contrastClass()}`} data-testid="eval-label-bottom">
+        {!showInTop() ? formattedScore() : ''}
       </span>
     </div>
   );

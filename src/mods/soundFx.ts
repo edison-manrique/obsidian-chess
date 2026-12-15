@@ -133,7 +133,9 @@ class SoundController {
   }
 
   playGameOver(victory: boolean): void {
-    this.playSample('checkmate', 0.68, 1.0);
+    if (this.playSample('checkmate', 0.72, 1.0)) {
+      return;
+    }
     const ctx = this.getContext();
     if (!ctx) return;
     if (victory) {
