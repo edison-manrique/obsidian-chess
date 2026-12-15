@@ -497,12 +497,19 @@ export function AnalysisPanel() {
         <Show when={activeViewedMove()}>
           {(mv) => {
             const meta = () => getQualityMeta(mv().quality);
+            const hasEval = () => mv().evalCp !== null || mv().evalMate !== null;
             return (
               <div class={styles.activeQualitySummary} data-testid="move-quality-summary">
                 <span>
                   {mv().moveNumber}
                   {mv().color === COLOR_WHITE ? '. ' : '... '}
                   {mv().san}
+                  <Show when={hasEval()}>
+                    {' · '}
+                    <span class={styles.engineMeta}>
+                      {formatLineScore(mv().evalCp, mv().evalMate)}
+                    </span>
+                  </Show>
                 </span>
                 <Show
                   when={meta()}

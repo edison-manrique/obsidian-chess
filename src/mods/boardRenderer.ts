@@ -180,16 +180,73 @@ export class ChessBoardRenderer {
     }
   }
 
+  private static boardsEqual(a: Uint8Array, b: Uint8Array): boolean {
+    for (let i = 0; i < 64; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  private static sameSquarePair(
+    a: { from: number; to: number } | null,
+    b: { from: number; to: number } | null
+  ): boolean {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    return a.from === b.from && a.to === b.to;
+  }
+
+  private isVisuallyUnchanged(prev: BoardRenderState, next: BoardRenderState): boolean {
+    if (
+      prev.flipped !== next.flipped ||
+      prev.turn !== next.turn ||
+      prev.selectedSq !== next.selectedSq ||
+      prev.legalMovesFromSelected.length !== next.legalMovesFromSelected.length ||
+      prev.premoveTargetsFromSelected.length !== next.premoveTargetsFromSelected.length ||
+      prev.lastMoveQuality !== next.lastMoveQuality ||
+      prev.checkSq !== next.checkSq ||
+      prev.themeId !== next.themeId ||
+      prev.showArrows !== next.showArrows ||
+      prev.showThreatMap !== next.showThreatMap ||
+      prev.interactive !== next.interactive ||
+      prev.canPremove !== next.canPremove ||
+      !ChessBoardRenderer.sameSquarePair(prev.premove, next.premove) ||
+      !ChessBoardRenderer.sameSquarePair(prev.lastMove, next.lastMove) ||
+      !ChessBoardRenderer.sameSquarePair(prev.hintMove, next.hintMove)
+    ) {
+      return false;
+    }
+    if (next.showArrows) {
+      const p0 = prev.pvLines[0]?.pvUci[0] ?? '';
+      const n0 = next.pvLines[0]?.pvUci[0] ?? '';
+      const p1 = prev.pvLines[1]?.pvUci[0] ?? '';
+      const n1 = next.pvLines[1]?.pvUci[0] ?? '';
+      if (p0 !== n0 || p1 !== n1) return false;
+    }
+    if (next.showThreatMap && (prev.attackMap === null) !== (next.attackMap === null)) {
+      return false;
+    }
+    if (next.showThreatMap) {
+      // Attack map buffer is mutated in place; always redraw when threat map is visible
+      return false;
+    }
+    return ChessBoardRenderer.boardsEqual(prev.board, next.board);
+  }
+
   updateState(
     next: BoardRenderState,
     animateSlide: boolean = false,
     capturedBurst: boolean = false
   ): void {
-    const prevBoard = this.state.board;
-    const prevLast = this.state.lastMove;
+    const prev = this.state;
+    if (!animateSlide && !capturedBurst && this.isVisuallyUnchanged(prev, next)) {
+      return;
+    }
+    const prevBoard = prev.board;
+    const prevLast = prev.lastMove;
     this.state = {
       ...next,
-      board: next.board.slice(),
+      board: ChessBoardRenderer.boardsEqual(prevBoard, next.board) ? prevBoard : next.board.slice(),
     };
 
     const isSameDragDrop =
@@ -442,6 +499,11 @@ export class ChessBoardRenderer {
           startX: xCss,
           startY: yCss,
         };
+        try {
+          this.canvas.setPointerCapture?.(ev.pointerId);
+        } catch {
+          // ignore synthetic pointer errors
+        }
         this.requestFrame();
       } else {
         this.state.selectedSq = null;
@@ -484,6 +546,11 @@ export class ChessBoardRenderer {
           startX: xCss,
           startY: yCss,
         };
+        try {
+          this.canvas.setPointerCapture?.(ev.pointerId);
+        } catch {
+          // ignore synthetic pointer errors
+        }
         this.requestFrame();
       } else {
         this.state.selectedSq = null;
@@ -530,6 +597,13 @@ export class ChessBoardRenderer {
     if (!this.drag) return;
     const drag = this.drag;
     this.drag = null;
+    try {
+      if (this.canvas.hasPointerCapture?.(ev.pointerId)) {
+        this.canvas.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore synthetic pointer errors
+    }
 
     if (drag.active) {
       const hit = this.clientToSquare(ev.clientX, ev.clientY);
@@ -556,7 +630,14 @@ export class ChessBoardRenderer {
     this.requestFrame();
   };
 
-  private handlePointerCancel = (): void => {
+  private handlePointerCancel = (ev: PointerEvent): void => {
+    try {
+      if (this.canvas.hasPointerCapture?.(ev.pointerId)) {
+        this.canvas.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // ignore
+    }
     if (!this.drag && this.hoverSq === null) return;
     this.drag = null;
     this.hoverSq = null;

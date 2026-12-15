@@ -119,3 +119,35 @@ test('getLegalMoveAt and convertPvToSan convert multi-ply UCI lines accurately',
   );
   assert.deepEqual(sanLine, ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6']);
 });
+
+test('getCapturedSummary tracks missing pieces and material balance across captures and reset', async () => {
+  const engine = await ChessWasmEngine.create();
+  engine.reset();
+  assert.deepEqual(engine.getCapturedSummary(), {
+    whiteCaptured: [],
+    blackCaptured: [],
+    materialBalance: 0,
+  });
+
+  engine.playUCI('e2e4');
+  engine.playUCI('d7d5');
+  engine.playUCI('e4d5');
+  const afterExd5 = engine.getCapturedSummary();
+  assert.deepEqual(afterExd5.whiteCaptured, [1]);
+  assert.deepEqual(afterExd5.blackCaptured, []);
+  assert.equal(afterExd5.materialBalance, 1);
+
+  engine.playUCI('d8d5');
+  const afterQxd5 = engine.getCapturedSummary();
+  assert.deepEqual(afterQxd5.whiteCaptured, [1]);
+  assert.deepEqual(afterQxd5.blackCaptured, [1]);
+  assert.equal(afterQxd5.materialBalance, 0);
+
+  engine.reset();
+  assert.deepEqual(engine.getCapturedSummary(), {
+    whiteCaptured: [],
+    blackCaptured: [],
+    materialBalance: 0,
+  });
+});
+

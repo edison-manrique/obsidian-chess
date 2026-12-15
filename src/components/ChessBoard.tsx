@@ -15,10 +15,11 @@ export function ChessBoard() {
     const filtered = interactive && sel !== null ? moves.filter((m) => m.from === sel) : [];
     const premoveTargets =
       !interactive && canPremove && sel !== null ? gameStore.getPremoveTargets(sel) : [];
-    const evalSnap = gameStore.evalSnapshot();
+    const arrowsDesired = gameStore.showArrows() && gameStore.analysisEnabled();
+    const evalSnap = arrowsDesired ? gameStore.evalSnapshot() : null;
     const showArrows =
-      gameStore.showArrows() &&
-      gameStore.analysisEnabled() &&
+      arrowsDesired &&
+      evalSnap !== null &&
       evalSnap.fen === gameStore.fen() &&
       (evalSnap.depth >= 7 || !evalSnap.searching);
 
@@ -35,7 +36,7 @@ export function ChessBoard() {
       lastMoveQuality: gameStore.getActiveLastMoveQuality(),
       checkSq: gameStore.kingCheckSq(),
       themeId: gameStore.themeId(),
-      pvLines: showArrows ? evalSnap.lines : [],
+      pvLines: showArrows && evalSnap ? evalSnap.lines : [],
       showArrows,
       hintMove: gameStore.hintMove(),
       attackMap: gameStore.getAttackMapBytes(),

@@ -191,7 +191,9 @@ export function GameOverModal() {
       <div class={styles.modalBackdrop} role="dialog" aria-label="Fin de la partida">
         <div class={styles.modalCard}>
           <h2 class={styles.modalTitle}>{summary().title}</h2>
-          <p class={styles.modalSubtitle}>Finalizada por {summary().reason}.</p>
+          <p class={styles.modalSubtitle}>
+            Finalizada por {summary().reason} · {fullMoves()} jugadas.
+          </p>
 
           <div class={styles.statGrid}>
             <div class={styles.statTile}>
@@ -214,7 +216,7 @@ export function GameOverModal() {
 
           <div class={styles.qualitySummaryRow}>
             <div class={styles.statTile}>
-              <span class={styles.statLabel}>Brillantes ({fullMoves()} j.)</span>
+              <span class={styles.statLabel}>Brillantes</span>
               <span class={`${styles.statValue} ${styles.statValueBrillante}`}>
                 {qualityCounts().brillantes}
               </span>

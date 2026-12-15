@@ -23,6 +23,8 @@ const PIECE_FILE_MAP: Record<number, string> = {
   [BLACK_BIT | PIECE_KING]: 'bK',
 };
 
+const PIECE_CODES: number[] = Object.keys(PIECE_FILE_MAP).map(Number);
+
 export function getPieceSvgUrl(pieceCode: number): string {
   const base =
     (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
@@ -31,19 +33,18 @@ export function getPieceSvgUrl(pieceCode: number): string {
 }
 
 const imageCache = new Map<number, HTMLImageElement>();
-const imageReadyCallbacks = new Set<() => void>();
+const imageReadyCallbacks = new Set<(code: number, img: HTMLImageElement) => void>();
 let preloadStarted = false;
 
 function ensurePreloaded(): void {
   if (preloadStarted || typeof Image === 'undefined') return;
   preloadStarted = true;
 
-  for (const codeStr of Object.keys(PIECE_FILE_MAP)) {
-    const code = Number(codeStr);
+  for (const code of PIECE_CODES) {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      for (const cb of imageReadyCallbacks) cb();
+      for (const cb of imageReadyCallbacks) cb(code, img);
     };
     img.src = getPieceSvgUrl(code);
     imageCache.set(code, img);
@@ -54,14 +55,20 @@ export class PieceSpriteAtlas {
   private sprites = new Map<number, HTMLCanvasElement>();
   private renderedPx = 0;
   private onUpdate: (() => void) | null;
-  private readyHandler: () => void;
+  private readyHandler: (code: number, img: HTMLImageElement) => void;
+  private updateQueued = false;
 
   constructor(onUpdate?: () => void) {
     this.onUpdate = onUpdate ?? null;
-    this.readyHandler = () => {
-      if (this.renderedPx > 0) {
-        this.rebuildSprites(this.renderedPx);
-        this.onUpdate?.();
+    this.readyHandler = (code, img) => {
+      if (this.renderedPx <= 0 || !img.complete || img.naturalWidth === 0) return;
+      this.sprites.set(code, this.rasterizePiece(img, (code & BLACK_BIT) !== 0, this.renderedPx));
+      if (!this.updateQueued) {
+        this.updateQueued = true;
+        queueMicrotask(() => {
+          this.updateQueued = false;
+          this.onUpdate?.();
+        });
       }
     };
     imageReadyCallbacks.add(this.readyHandler);
@@ -83,8 +90,7 @@ export class PieceSpriteAtlas {
 
   private rebuildSprites(targetPx: number): void {
     this.sprites.clear();
-    for (const codeStr of Object.keys(PIECE_FILE_MAP)) {
-      const code = Number(codeStr);
+    for (const code of PIECE_CODES) {
       const img = imageCache.get(code);
       if (!img || !img.complete || img.naturalWidth === 0) continue;
       this.sprites.set(code, this.rasterizePiece(img, (code & BLACK_BIT) !== 0, targetPx));

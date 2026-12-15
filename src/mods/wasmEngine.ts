@@ -115,6 +115,8 @@ const STARTING_COUNTS: Record<number, number> = {
 };
 
 const PIECE_ORDER = [PIECE_QUEEN, PIECE_ROOK, PIECE_BISHOP, PIECE_KNIGHT, PIECE_PAWN];
+const whitePresentBuf = new Uint8Array(8);
+const blackPresentBuf = new Uint8Array(8);
 
 let cachedWasmModulePromise: Promise<WebAssembly.Module> | null = null;
 
@@ -328,8 +330,8 @@ export class ChessWasmEngine {
 
   getCapturedSummary(): CapturedSummary {
     this.ensureViews();
-    const whitePresent: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    const blackPresent: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    whitePresentBuf.fill(0);
+    blackPresentBuf.fill(0);
 
     for (let sq = 0; sq < 64; sq++) {
       const p = this.memU8[this.boardPtr + sq];
@@ -337,9 +339,9 @@ export class ChessWasmEngine {
       const pt = p & 7;
       if (pt === 6) continue;
       if ((p & BLACK_BIT) === 0) {
-        whitePresent[pt] = (whitePresent[pt] || 0) + 1;
+        whitePresentBuf[pt]++;
       } else {
-        blackPresent[pt] = (blackPresent[pt] || 0) + 1;
+        blackPresentBuf[pt]++;
       }
     }
 
@@ -347,10 +349,10 @@ export class ChessWasmEngine {
     const blackCaptured: number[] = [];
 
     for (const pt of PIECE_ORDER) {
-      const missingBlack = Math.max(0, STARTING_COUNTS[pt] - (blackPresent[pt] || 0));
+      const missingBlack = Math.max(0, STARTING_COUNTS[pt] - blackPresentBuf[pt]);
       for (let i = 0; i < missingBlack; i++) whiteCaptured.push(pt);
 
-      const missingWhite = Math.max(0, STARTING_COUNTS[pt] - (whitePresent[pt] || 0));
+      const missingWhite = Math.max(0, STARTING_COUNTS[pt] - whitePresentBuf[pt]);
       for (let i = 0; i < missingWhite; i++) blackCaptured.push(pt);
     }
 

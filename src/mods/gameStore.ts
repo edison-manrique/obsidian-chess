@@ -76,6 +76,15 @@ function createGameStore() {
   const stockfish = new StockfishClient();
 
   const evalCache = new Map<string, EvalSnapshot>();
+  const MAX_EVAL_CACHE = 256;
+
+  function cacheEval(key: string, snap: EvalSnapshot): void {
+    if (!evalCache.has(key) && evalCache.size >= MAX_EVAL_CACHE) {
+      const oldestKey = evalCache.keys().next().value;
+      if (oldestKey !== undefined) evalCache.delete(oldestKey);
+    }
+    evalCache.set(key, snap);
+  }
 
   const liveBoardBuf = new Uint8Array(64);
   const previewBoardBuf = new Uint8Array(64);
@@ -145,6 +154,7 @@ function createGameStore() {
   const [fenError, setFenError] = createSignal<string>('');
 
   let botMoveToken = 0;
+  let hintToken = 0;
 
   function setThemeId(id: string): void {
     const valid = BOARD_THEMES.some((t) => t.id === id) ? id : DEFAULT_THEME_ID;
@@ -376,7 +386,7 @@ function createGameStore() {
 
       // Store preliminary eval for the human move position so it gets classified immediately
       if (!evalCache.has(currentFen) && (result.whiteCp !== null || result.whiteMate !== null)) {
-        evalCache.set(currentFen, {
+        cacheEval(currentFen, {
           fen: currentFen,
           turn: botTurn,
           depth: 8,
@@ -500,6 +510,7 @@ function createGameStore() {
     const res = engine.playMove(from, to, promo);
     if (!res) return;
 
+    hintToken++;
     setPremove(null);
     recordAndAdvance(
       moverColor,
@@ -616,7 +627,7 @@ function createGameStore() {
         if (snap.depth >= 6 && (snap.whiteCp !== null || snap.whiteMate !== null)) {
           const existing = evalCache.get(snap.fen);
           if (!existing || snap.depth >= existing.depth) {
-            evalCache.set(snap.fen, snap);
+            cacheEval(snap.fen, snap);
             recomputeQualities(snap.fen);
           }
         }
@@ -659,6 +670,7 @@ function createGameStore() {
     startSession(mode: GameMode, color: PlayerColor, diff: DifficultyId): void {
       soundFx.warmup();
       botMoveToken++;
+      hintToken++;
       stockfish.newGame();
       evalCache.clear();
 
@@ -721,6 +733,7 @@ function createGameStore() {
 
     returnToTitle(): void {
       botMoveToken++;
+      hintToken++;
       stockfish.stop();
       setPremove(null);
       setStockfishThinking(false);
@@ -766,7 +779,10 @@ function createGameStore() {
       const next = !analysisEnabled();
       setAnalysisEnabled(next);
       if (next) {
-        if (appState() === 'playing') {
+        if (
+          appState() === 'playing' &&
+          (gameStatus() === GameStatus.Playing || !isViewingLatest())
+        ) {
           runAnalysisForPosition(fen(), turn());
         }
       } else {
@@ -834,8 +850,10 @@ function createGameStore() {
 
     async requestHint(): Promise<void> {
       if (!canInteractWithBoard()) return;
+      const targetFen = fen();
+      const targetTurn = turn();
       const existing = evalSnapshot().lines[0]?.pvUci[0];
-      if (existing && existing.length >= 4 && evalSnapshot().fen === fen()) {
+      if (existing && existing.length >= 4 && evalSnapshot().fen === targetFen) {
         const from = algebraicToSquare(existing.slice(0, 2));
         const to = algebraicToSquare(existing.slice(2, 4));
         if (from >= 0 && to >= 0) {
@@ -844,13 +862,20 @@ function createGameStore() {
         }
       }
 
-      const res = await stockfish.searchBestMove(fen(), turn(), DIFFICULTY_PRESETS.master);
+      const token = ++hintToken;
+      const res = await stockfish.searchBestMove(targetFen, targetTurn, DIFFICULTY_PRESETS.master);
+      if (token !== hintToken || !canInteractWithBoard() || fen() !== targetFen) {
+        return;
+      }
       if (res && res.bestmove.length >= 4) {
         const from = algebraicToSquare(res.bestmove.slice(0, 2));
         const to = algebraicToSquare(res.bestmove.slice(2, 4));
         if (from >= 0 && to >= 0) {
           setHintMove({ from, to });
         }
+      }
+      if (analysisEnabled()) {
+        runAnalysisForPosition(targetFen, targetTurn);
       }
     },
 
@@ -861,6 +886,7 @@ function createGameStore() {
       }
 
       botMoveToken++;
+      hintToken++;
       stockfish.stop();
       setStockfishThinking(false);
       setPendingPromotion(null);
@@ -868,7 +894,7 @@ function createGameStore() {
       setHintMove(null);
 
       const stepsToUndo =
-        gameMode() === 'play' && turn() === playerColor() && liveHistory.length >= 2
+        gameMode() === 'play' && engine.getTurn() === playerColor() && liveHistory.length >= 2
           ? 2
           : 1;
 
@@ -894,6 +920,7 @@ function createGameStore() {
     jumpToPly(ply: number): void {
       const h = liveHistory;
       const clamped = Math.max(0, Math.min(ply, h.length));
+      hintToken++;
       setViewPly(clamped);
       setSelectedSq(null);
       if (clamped < h.length) {
@@ -942,6 +969,7 @@ function createGameStore() {
       }
 
       botMoveToken++;
+      hintToken++;
       stockfish.stop();
       evalCache.clear();
       setStockfishThinking(false);
