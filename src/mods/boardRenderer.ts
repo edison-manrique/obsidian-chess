@@ -382,10 +382,6 @@ export class ChessBoardRenderer {
       }
     }
 
-    if (this.drag?.active) {
-      keepAnimating = true;
-    }
-
     if (this.needsDraw || keepAnimating) {
       this.needsDraw = false;
       this.draw(now);

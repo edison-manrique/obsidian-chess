@@ -80,9 +80,21 @@ export default function App() {
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined') {
+        gameStore.setVisibilityPaused(document.hidden);
+      }
+    };
+
     window.addEventListener('keydown', handleKeyDown);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
     onCleanup(() => {
       window.removeEventListener('keydown', handleKeyDown);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
       gameStore.dispose();
     });
   }

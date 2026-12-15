@@ -31,6 +31,7 @@ test('parseUciInfoLine parses mate scores and ignores non-pv lines', () => {
   assert.equal(parsed.scoreCp, null);
 
   assert.equal(parseUciInfoLine('info depth 12 currmove e2e4 currmovenumber 1'), null);
+  assert.equal(parseUciInfoLine('info hashfull 120 time 50 nodes 5000'), null);
 });
 
 test('parseBestMoveLine parses bestmove and optional ponder', () => {
@@ -60,7 +61,7 @@ test('normalizeScoreToWhite flips signs when Black is to move', () => {
   });
 });
 
-test('StockfishClient defers PV SAN conversion to emit and deduplicates UCI options', () => {
+test('StockfishClient defers PV SAN conversion, deduplicates options, and caps analyze movetime', async () => {
   const client = new StockfishClient();
   const sent: string[] = [];
   let convertCalls = 0;
@@ -84,7 +85,12 @@ test('StockfishClient defers PV SAN conversion to emit and deduplicates UCI opti
   };
 
   internal.worker = {
-    postMessage: (cmd: string) => sent.push(cmd),
+    postMessage: (cmd: string) => {
+      sent.push(cmd);
+      if (cmd === 'isready') {
+        queueMicrotask(() => internal.handleLine('readyok'));
+      }
+    },
     terminate: () => {},
   };
   internal.ready = true;
@@ -101,11 +107,6 @@ test('StockfishClient defers PV SAN conversion to emit and deduplicates UCI opti
     lastEmittedSan = snap.lines[0]?.pvSan ?? [];
   });
 
-  // Burst of multiple raw info lines before flush
-  const savedWindow = (globalThis as { window?: unknown }).window;
-  (globalThis as { window?: unknown }).window = {
-    setTimeout: () => 1,
-  };
   try {
     internal.handleLine('info depth 6 multipv 1 score cp 20 nodes 500 nps 10000 pv e2e4 e7e5');
     internal.handleLine('info depth 8 multipv 1 score cp 24 nodes 1200 nps 10000 pv e2e4 e7e5');
@@ -126,12 +127,17 @@ test('StockfishClient defers PV SAN conversion to emit and deduplicates UCI opti
     internal.applyEngineOptions({ multiPv: 3, skillLevel: 20, limitStrength: false });
     internal.applyEngineOptions({ multiPv: 3, skillLevel: 20, limitStrength: false });
     assert.equal(sent.length, 3);
+
+    // Bounded analyzePosition emits go depth ... movetime ...
+    sent.length = 0;
+    await client.analyzePosition(START_FEN, COLOR_WHITE, {
+      multiPv: 3,
+      depth: 11,
+      movetimeMs: 950,
+    });
+    assert.ok(sent.includes('go depth 11 movetime 950'));
   } finally {
-    if (savedWindow === undefined) {
-      delete (globalThis as { window?: unknown }).window;
-    } else {
-      (globalThis as { window?: unknown }).window = savedWindow;
-    }
     client.dispose();
   }
 });
+

@@ -79,7 +79,9 @@ function createGameStore() {
   const MAX_EVAL_CACHE = 256;
 
   function cacheEval(key: string, snap: EvalSnapshot): void {
-    if (!evalCache.has(key) && evalCache.size >= MAX_EVAL_CACHE) {
+    if (evalCache.has(key)) {
+      evalCache.delete(key);
+    } else if (evalCache.size >= MAX_EVAL_CACHE) {
       const oldestKey = evalCache.keys().next().value;
       if (oldestKey !== undefined) evalCache.delete(oldestKey);
     }
@@ -194,8 +196,26 @@ function createGameStore() {
   }
 
   function runAnalysisForPosition(targetFen: string, activeTurn: PlayerColor): void {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+    const isAnalysisMode = gameMode() === 'analysis';
+    const minCachedDepth = isAnalysisMode ? 12 : 10;
+    const cached = evalCache.get(targetFen);
+    if (cached && cached.depth >= minCachedDepth) {
+      cacheEval(targetFen, cached);
+      stockfish.stop().catch(() => {});
+      setEvalSnapshot({ ...cached, searching: false });
+      recomputeQualities(targetFen);
+      return;
+    }
+
     stockfish
-      .analyzePosition(targetFen, activeTurn, { multiPv: 3, depth: 15 })
+      .analyzePosition(targetFen, activeTurn, {
+        multiPv: 3,
+        depth: isAnalysisMode ? 14 : 11,
+        movetimeMs: isAnalysisMode ? 2000 : 950,
+      })
       .catch(() => {});
   }
 
@@ -204,6 +224,7 @@ function createGameStore() {
     if (h.length === 0) return;
 
     let changed = false;
+    let qualityChanged = false;
     let next: MoveRecord[] | null = null;
 
     for (let idx = 0; idx < h.length; idx++) {
@@ -269,6 +290,9 @@ function createGameStore() {
         postWhiteCp !== rec.evalCp ||
         postWhiteMate !== rec.evalMate
       ) {
+        if (quality !== rec.quality) {
+          qualityChanged = true;
+        }
         if (!next) next = h.slice();
         next[idx] = {
           ...rec,
@@ -283,7 +307,9 @@ function createGameStore() {
 
     if (changed && next) {
       setHistory(next);
-      setBoardVersion((v) => v + 1);
+      if (qualityChanged) {
+        setBoardVersion((v) => v + 1);
+      }
     }
   }
 
@@ -626,9 +652,11 @@ function createGameStore() {
         setEvalSnapshot(snap);
         if (snap.depth >= 6 && (snap.whiteCp !== null || snap.whiteMate !== null)) {
           const existing = evalCache.get(snap.fen);
-          if (!existing || snap.depth >= existing.depth) {
+          if (!existing || snap.depth >= existing.depth || !snap.searching) {
             cacheEval(snap.fen, snap);
-            recomputeQualities(snap.fen);
+            if (!snap.searching || snap.depth === 8 || !existing) {
+              recomputeQualities(snap.fen);
+            }
           }
         }
       });
@@ -672,7 +700,6 @@ function createGameStore() {
       botMoveToken++;
       hintToken++;
       stockfish.newGame();
-      evalCache.clear();
 
       setGameMode(mode);
       setPlayerColor(color);
@@ -738,6 +765,29 @@ function createGameStore() {
       setPremove(null);
       setStockfishThinking(false);
       syncBodyState('title');
+    },
+
+    setVisibilityPaused(hidden: boolean): void {
+      if (hidden) {
+        botMoveToken++;
+        hintToken++;
+        stockfish.stop().catch(() => {});
+        setStockfishThinking(false);
+        return;
+      }
+      if (appState() !== 'playing' || !engine) return;
+      if (
+        gameMode() === 'play' &&
+        engine.getTurn() !== playerColor() &&
+        engine.getGameStatus() === GameStatus.Playing
+      ) {
+        void triggerBotMove();
+      } else if (
+        analysisEnabled() &&
+        (gameStatus() === GameStatus.Playing || !isViewingLatest())
+      ) {
+        runAnalysisForPosition(fen(), turn());
+      }
     },
 
     toggleMute(): void {
@@ -971,7 +1021,6 @@ function createGameStore() {
       botMoveToken++;
       hintToken++;
       stockfish.stop();
-      evalCache.clear();
       setStockfishThinking(false);
       setFenError('');
       setGameMode('analysis');

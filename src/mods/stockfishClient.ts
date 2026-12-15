@@ -13,6 +13,7 @@ export interface ParsedUciInfo {
 
 export function parseUciInfoLine(line: string): ParsedUciInfo | null {
   if (!line.startsWith('info ')) return null;
+  if (!line.includes(' score ') || !line.includes(' pv ')) return null;
   const tokens = line.trim().split(/\s+/);
   let depth = 0;
   let seldepth = 0;
@@ -115,10 +116,10 @@ export class StockfishClient {
 
   private evalListener: EvalListener | null = null;
   private pvSanConverter: ((fen: string, pvUci: string[]) => string[]) | null = null;
-  private emitTimer: number | null = null;
+  private emitTimer: ReturnType<typeof setTimeout> | null = null;
 
   private pendingPlayResolve: ((res: BestMoveResult | null) => void) | null = null;
-  private pendingPlayTimer: number | null = null;
+  private pendingPlayTimer: ReturnType<typeof setTimeout> | null = null;
   private currentMultiPv = -1;
   private lastSkillLevel = -1;
   private lastLimitStrength: boolean | null = null;
@@ -236,14 +237,14 @@ export class StockfishClient {
   private waitForSearchStop(): Promise<void> {
     if (!this.worker || !this.isSearching) return Promise.resolve();
     return new Promise<void>((resolve) => {
-      const timer = window.setTimeout(() => {
+      const timer = globalThis.setTimeout(() => {
         const idx = this.stopWaitResolvers.indexOf(done);
         if (idx !== -1) this.stopWaitResolvers.splice(idx, 1);
         this.isSearching = false;
         resolve();
       }, 700);
       const done = () => {
-        clearTimeout(timer);
+        globalThis.clearTimeout(timer);
         resolve();
       };
       this.stopWaitResolvers.push(done);
@@ -366,10 +367,10 @@ export class StockfishClient {
 
   private scheduleEmit(searching: boolean): void {
     if (this.emitTimer !== null) return;
-    this.emitTimer = window.setTimeout(() => {
+    this.emitTimer = globalThis.setTimeout(() => {
       this.emitTimer = null;
       this.emitNow(searching);
-    }, 65);
+    }, 120);
   }
 
   private emitNow(searching: boolean): void {
@@ -413,7 +414,7 @@ export class StockfishClient {
   async analyzePosition(
     fen: string,
     turn: PlayerColor,
-    options: { multiPv?: number; depth?: number } = {}
+    options: { multiPv?: number; depth?: number; movetimeMs?: number } = {}
   ): Promise<void> {
     const gen = ++this.latestGen;
     this.cancelActivePlay();
@@ -428,7 +429,8 @@ export class StockfishClient {
       if (gen !== this.latestGen) return;
 
       const multiPv = options.multiPv ?? 3;
-      const depth = options.depth ?? 15;
+      const depth = options.depth ?? 13;
+      const movetimeMs = options.movetimeMs;
 
       this.activeMode = 'analyze';
       this.activeGen = gen;
@@ -446,7 +448,11 @@ export class StockfishClient {
       });
       this.send(`position fen ${fen}`);
       this.isSearching = true;
-      this.send(`go depth ${depth}`);
+      this.send(
+        movetimeMs !== undefined && movetimeMs > 0
+          ? `go depth ${depth} movetime ${movetimeMs}`
+          : `go depth ${depth}`
+      );
       this.emitNow(true);
     });
   }
@@ -492,7 +498,7 @@ export class StockfishClient {
           return;
         }
         this.pendingPlayResolve = resolve;
-        this.pendingPlayTimer = window.setTimeout(() => {
+        this.pendingPlayTimer = globalThis.setTimeout(() => {
           if (this.pendingPlayResolve === resolve) {
             this.send('stop');
           }
