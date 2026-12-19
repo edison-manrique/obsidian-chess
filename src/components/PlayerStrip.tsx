@@ -29,7 +29,7 @@ export function PlayerStrip(props: { side: 'top' | 'bottom' }) {
     }
     if (isBot()) {
       const preset = DIFFICULTY_PRESETS[gameStore.difficulty()];
-      return `Stockfish 19 · ${preset.label} (${preset.eloLabel})`;
+      return `Stockfish Lite · ${preset.label} (${preset.eloLabel})`;
     }
     return color() === COLOR_WHITE ? 'Tú (Blancas)' : 'Tú (Negras)';
   });

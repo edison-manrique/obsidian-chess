@@ -262,8 +262,8 @@ function createGameStore() {
     stockfish
       .analyzePosition(targetFen, activeTurn, {
         multiPv: 3,
-        depth: isAnalysisMode ? 14 : 11,
-        movetimeMs: isAnalysisMode ? 2000 : 950,
+        depth: isAnalysisMode ? 13 : 10,
+        movetimeMs: isAnalysisMode ? 1600 : 750,
       })
       .catch(() => {});
   }
@@ -459,12 +459,16 @@ function createGameStore() {
         return;
       }
 
-      // Store preliminary eval for the human move position so it gets classified immediately
-      if (!evalCache.has(currentFen) && (result.whiteCp !== null || result.whiteMate !== null)) {
+      // Only seed preliminary eval when the bot searched deeply enough and record Stockfish's true best line
+      if (
+        !evalCache.has(currentFen) &&
+        result.searchDepth >= 8 &&
+        (result.whiteCp !== null || result.whiteMate !== null)
+      ) {
         cacheEval(currentFen, {
           fen: currentFen,
           turn: botTurn,
-          depth: 8,
+          depth: result.searchDepth,
           nodes: 0,
           nps: 0,
           whiteCp: result.whiteCp,
@@ -472,14 +476,14 @@ function createGameStore() {
           lines: [
             {
               multipv: 1,
-              depth: 8,
-              seldepth: 8,
+              depth: result.searchDepth,
+              seldepth: result.searchDepth,
               scoreCp: result.whiteCp,
               scoreMate: result.whiteMate,
               nodes: 0,
               nps: 0,
-              pvUci: [result.bestmove],
-              pvSan: [result.bestmove],
+              pvUci: [result.engineBestMove],
+              pvSan: [result.engineBestMove],
             },
           ],
           searching: false,

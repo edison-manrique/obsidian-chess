@@ -391,7 +391,7 @@
 
 .movePairRow {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 4px;
 }
@@ -501,6 +501,9 @@
 }
 
 .navBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 32px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hairline);
@@ -510,15 +513,16 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .navBtn:hover:not(:disabled) {
   background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
 }
 
 .navBtn:disabled {
-  opacity: 0.35;
+  opacity: 0.32;
   cursor: default;
 }
 
@@ -592,7 +596,7 @@
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, filter 140ms ease;
 }
 
 .actionBtn:hover:not(:disabled) {
@@ -606,14 +610,15 @@
 }
 
 .actionBtnPrimary {
-  background-color: var(--accent-brass);
-  border-color: var(--accent-brass);
+  background: linear-gradient(180deg, #ECC55F 0%, #CFA237 100%);
+  border-color: #EBC463;
   color: var(--accent-brass-ink);
+  font-weight: 700;
 }
 
 .actionBtnPrimary:hover:not(:disabled) {
-  background-color: var(--accent-brass-hover);
-  border-color: var(--accent-brass-hover);
+  background: linear-gradient(180deg, #F2CF72 0%, #D9AC42 100%);
+  border-color: #F2CF72;
 }
 
 .emptyMovesHint {

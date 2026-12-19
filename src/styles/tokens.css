@@ -1,22 +1,22 @@
 :root {
-  --bg-canvas: #0B0E11;
-  --bg-surface: #14181F;
-  --bg-surface-elevated: #1E2329;
-  --bg-surface-hover: #2B3139;
+  --bg-canvas: #0A0D12;
+  --bg-surface: #13171F;
+  --bg-surface-elevated: #1C212B;
+  --bg-surface-hover: #262C38;
 
-  --border-hairline: rgba(240, 185, 11, 0.14);
-  --border-strong: rgba(240, 185, 11, 0.34);
+  --border-hairline: rgba(217, 177, 76, 0.14);
+  --border-strong: rgba(217, 177, 76, 0.34);
 
-  --text-primary: #EAECEF;
-  --text-secondary: #B7BDC6;
-  --text-muted: #848E9C;
+  --text-primary: #F1EFE9;
+  --text-secondary: #B9BECA;
+  --text-muted: #848C9C;
 
-  --accent-brass: #F0B90B;
-  --accent-brass-hover: #F8D12F;
-  --accent-brass-ink: #0B0E11;
+  --accent-brass: #E6B948;
+  --accent-brass-hover: #F2CD6B;
+  --accent-brass-ink: #120F08;
 
   --semantic-good: #22C55E;
-  --semantic-warn: #F0B90B;
+  --semantic-warn: #E6B948;
   --semantic-danger: #F6465D;
 
   --font-display: 'Fraunces', Georgia, serif;

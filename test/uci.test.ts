@@ -4,9 +4,17 @@ import {
   StockfishClient,
   normalizeScoreToWhite,
   parseBestMoveLine,
+  parseUciEloRange,
   parseUciInfoLine,
+  pickMoveForDifficulty,
 } from '../src/mods/stockfishClient';
-import { COLOR_BLACK, COLOR_WHITE, START_FEN } from '../src/mods/types';
+import {
+  COLOR_BLACK,
+  COLOR_WHITE,
+  DIFFICULTY_PRESETS,
+  START_FEN,
+  type PvLine,
+} from '../src/mods/types';
 
 test('parseUciInfoLine parses multipv centipawn info accurately', () => {
   const line =
@@ -61,7 +69,75 @@ test('normalizeScoreToWhite flips signs when Black is to move', () => {
   });
 });
 
-test('StockfishClient defers PV SAN conversion, deduplicates options, and caps analyze movetime', async () => {
+test('parseUciEloRange extracts engine minimum and maximum Elo', () => {
+  assert.deepEqual(
+    parseUciEloRange('option name UCI_Elo type spin default 1320 min 1320 max 3190'),
+    { min: 1320, max: 3190 }
+  );
+  assert.equal(parseUciEloRange('option name Skill Level type spin default 20 min 0 max 20'), null);
+});
+
+test('pickMoveForDifficulty differentiates casual blunders from master precision', () => {
+  const lines: PvLine[] = [
+    {
+      multipv: 1,
+      depth: 4,
+      seldepth: 6,
+      scoreCp: 120,
+      scoreMate: null,
+      nodes: 100,
+      nps: 1000,
+      pvUci: ['e2e4'],
+      pvSan: ['e4'],
+    },
+    {
+      multipv: 2,
+      depth: 4,
+      seldepth: 6,
+      scoreCp: -60,
+      scoreMate: null,
+      nodes: 100,
+      nps: 1000,
+      pvUci: ['a2a4'],
+      pvSan: ['a4'],
+    },
+    {
+      multipv: 3,
+      depth: 4,
+      seldepth: 6,
+      scoreCp: -170,
+      scoreMate: null,
+      nodes: 100,
+      nps: 1000,
+      pvUci: ['h2h4'],
+      pvSan: ['h4'],
+    },
+  ];
+
+  // Master & GM always choose line 1 regardless of rng
+  assert.equal(
+    pickMoveForDifficulty(lines, 'e2e4', COLOR_WHITE, DIFFICULTY_PRESETS.master, () => 0.99).pvUci[0],
+    'e2e4'
+  );
+  assert.equal(
+    pickMoveForDifficulty(lines, 'e2e4', COLOR_WHITE, DIFFICULTY_PRESETS.grandmaster, () => 0.99)
+      .pvUci[0],
+    'e2e4'
+  );
+
+  // Casual with low rng triggers a human suboptimal move from candidates
+  const casualPick = pickMoveForDifficulty(
+    lines,
+    'e2e4',
+    COLOR_WHITE,
+    DIFFICULTY_PRESETS.casual,
+    () => 0.01
+  );
+  assert.notEqual(casualPick.pvUci[0], 'e2e4');
+  assert.ok(['a2a4', 'h2h4'].includes(casualPick.pvUci[0]));
+});
+
+test('StockfishClient defers PV SAN conversion, sets Hash/Threads, and enforces depth caps', async () => {
   const client = new StockfishClient();
   const sent: string[] = [];
   let convertCalls = 0;
@@ -89,10 +165,23 @@ test('StockfishClient defers PV SAN conversion, deduplicates options, and caps a
       sent.push(cmd);
       if (cmd === 'isready') {
         queueMicrotask(() => internal.handleLine('readyok'));
+      } else if (cmd.startsWith('go ')) {
+        queueMicrotask(() => {
+          internal.handleLine('info depth 2 multipv 1 score cp 20 nodes 50 nps 5000 pv e2e4');
+          internal.handleLine('bestmove e2e4');
+        });
       }
     },
     terminate: () => {},
   };
+
+  // Check uciok sets single thread + compact 16MB hash
+  internal.handleLine('option name UCI_Elo type spin default 1320 min 1320 max 3190');
+  internal.handleLine('uciok');
+  assert.ok(sent.includes('setoption name Threads value 1'));
+  assert.ok(sent.includes('setoption name Hash value 16'));
+
+  sent.length = 0;
   internal.ready = true;
   internal.activeMode = 'analyze';
   internal.activeFen = START_FEN;
@@ -123,19 +212,25 @@ test('StockfishClient defers PV SAN conversion, deduplicates options, and caps a
     internal.emitNow(true);
     assert.equal(convertCalls, 1);
 
-    // Option deduplication
+    // Option deduplication (3 options set once, ignored second time)
     internal.applyEngineOptions({ multiPv: 3, skillLevel: 20, limitStrength: false });
     internal.applyEngineOptions({ multiPv: 3, skillLevel: 20, limitStrength: false });
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, 2);
 
-    // Bounded analyzePosition emits go depth ... movetime ...
+    // Bounded searchBestMove respects preset.depth and preset.movetimeMs
     sent.length = 0;
-    await client.analyzePosition(START_FEN, COLOR_WHITE, {
-      multiPv: 3,
-      depth: 11,
-      movetimeMs: 950,
-    });
-    assert.ok(sent.includes('go depth 11 movetime 950'));
+    const casualRes = await client.searchBestMove(START_FEN, COLOR_WHITE, DIFFICULTY_PRESETS.casual);
+    assert.ok(casualRes);
+    assert.ok(sent.includes('setoption name MultiPV value 5'));
+    assert.ok(sent.includes('setoption name Skill Level value 0'));
+    assert.ok(sent.includes('go depth 2 movetime 110'));
+
+    // Master clamps UCI_Elo properly
+    sent.length = 0;
+    await client.searchBestMove(START_FEN, COLOR_WHITE, DIFFICULTY_PRESETS.master);
+    assert.ok(sent.includes('setoption name UCI_LimitStrength value true'));
+    assert.ok(sent.includes('setoption name UCI_Elo value 2150'));
+    assert.ok(sent.includes('go depth 10 movetime 420'));
   } finally {
     client.dispose();
   }

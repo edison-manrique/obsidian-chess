@@ -11,6 +11,13 @@ import {
 import styles from '../styles/TitleOverlay.modular.css';
 import { BrandMark } from './BrandMark';
 
+const DIFFICULTY_HINTS: Record<DifficultyId, string> = {
+  casual: '850 Elo · Ritmo relajado con errores humanos',
+  club: '1450 Elo · Juego sólido de club con imprecisiones',
+  master: '2150 Elo · Táctica precisa y cálculo profundo',
+  grandmaster: 'Máxima fuerza · Stockfish 19 Lite sin límites',
+};
+
 export function TitleOverlay() {
   const [mode, setMode] = createSignal<GameMode>('play');
   const [side, setSide] = createSignal<PlayerColor>(COLOR_WHITE);
@@ -25,13 +32,16 @@ export function TitleOverlay() {
       <div class={styles.titleOverlay} role="dialog" aria-label="Iniciar Ajedrez Obsidiana">
         <div class={styles.titleHeroCard}>
           <div class={styles.brandLockup}>
-            <BrandMark size={48} />
-            <h1 class={styles.brandTitle}>Ajedrez Obsidiana</h1>
+            <BrandMark size={54} />
+            <div>
+              <h1 class={styles.brandTitle}>Ajedrez Obsidiana</h1>
+              <div class={styles.brandSub}>Stockfish 19 Lite · Análisis en vivo</div>
+            </div>
           </div>
 
           <p class={styles.brandLead}>
-            Juega contra Stockfish 19 y analiza cada jugada en tiempo real con un motor
-            WebAssembly en AssemblyScript, tablero de alta definición y detector táctico de jugadas.
+            Piezas Staunton esculpidas, niveles calibrados de verdad y detección táctica de
+            jugadas brillantes, geniales y errores en tiempo real.
           </p>
 
           <div class={styles.setupGroup}>
@@ -77,7 +87,8 @@ export function TitleOverlay() {
                       }
                       onClick={() => setSide(COLOR_WHITE)}
                     >
-                      Jugar con Blancas
+                      <span class={styles.sideDotWhite} aria-hidden="true" />
+                      Blancas
                     </button>
                     <button
                       type="button"
@@ -88,13 +99,14 @@ export function TitleOverlay() {
                       }
                       onClick={() => setSide(COLOR_BLACK)}
                     >
-                      Jugar con Negras
+                      <span class={styles.sideDotBlack} aria-hidden="true" />
+                      Negras
                     </button>
                   </div>
                 </div>
 
                 <div class={styles.setupRow}>
-                  <span class={styles.setupLabel}>Nivel de Stockfish</span>
+                  <span class={styles.setupLabel}>Nivel de dificultad</span>
                   <div class={styles.choiceGrid4}>
                     <For each={DIFFICULTY_LIST} keyed={(p) => p.id}>
                       {(preset) => (
@@ -107,11 +119,12 @@ export function TitleOverlay() {
                           }
                           onClick={() => setDiff(preset().id)}
                         >
-                          {preset().label}
+                          {preset().id === 'grandmaster' ? 'G. Maestro' : preset().label}
                         </button>
                       )}
                     </For>
                   </div>
+                  <div class={styles.diffHint}>{DIFFICULTY_HINTS[diff()]}</div>
                 </div>
               </>
             </Show>
@@ -124,6 +137,9 @@ export function TitleOverlay() {
             onClick={handleStart}
           >
             {mode() === 'play' ? 'Iniciar partida' : 'Abrir tablero de análisis'}
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
           </button>
 
           <div class={styles.controlHintLine}>

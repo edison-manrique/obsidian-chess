@@ -1,12 +1,10 @@
-import { createUniqueId } from 'solid-js';
+interface BrandMarkProps {
+  size?: number;
+  class?: string;
+}
 
-export function BrandMark(props: { size?: number }) {
-  const uid = createUniqueId();
-  const size = () => props.size ?? 44;
-  const bgId = `bm-bg-${uid}`;
-  const goldId = `bm-gold-${uid}`;
-  const rimId = `bm-rim-${uid}`;
-
+export function BrandMark(props: BrandMarkProps) {
+  const size = () => props.size ?? 32;
   return (
     <svg
       width={size()}
@@ -14,51 +12,64 @@ export function BrandMark(props: { size?: number }) {
       viewBox="0 0 64 64"
       fill="none"
       aria-hidden="true"
-      style={{ 'flex-shrink': '0' }}
+      class={props.class}
     >
       <defs>
-        <linearGradient id={bgId} x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#1A2029" />
-          <stop offset="100%" stop-color="#0B0E11" />
+        <linearGradient id="bm-bg" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#222733" />
+          <stop offset="0.52" stop-color="#14171F" />
+          <stop offset="1" stop-color="#0B0D12" />
         </linearGradient>
-        <linearGradient id={goldId} x1="18" y1="12" x2="46" y2="52" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#FCE694" />
-          <stop offset="48%" stop-color="#F0B90B" />
-          <stop offset="100%" stop-color="#C68E08" />
+        <linearGradient id="bm-gold" x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#F7E4A6" />
+          <stop offset="0.48" stop-color="#D9B14C" />
+          <stop offset="1" stop-color="#9A7222" />
         </linearGradient>
-        <linearGradient id={rimId} x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#F0B90B" stop-opacity="0.72" />
-          <stop offset="100%" stop-color="#F0B90B" stop-opacity="0.22" />
+        <linearGradient id="bm-sheen" x1="18" y1="10" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#FFF2C6" stop-opacity="0.96" />
+          <stop offset="0.55" stop-color="#DFB958" />
+          <stop offset="1" stop-color="#A87F2A" />
         </linearGradient>
       </defs>
-      <rect x="2" y="2" width="60" height="60" rx="14" fill={`url(#${bgId})`} />
-      <rect
-        x="2.75"
-        y="2.75"
-        width="58.5"
-        height="58.5"
-        rx="13.25"
-        stroke={`url(#${rimId})`}
-        stroke-width="1.5"
-      />
+      {/* Architectural chamfered obsidian medallion */}
       <path
-        d="M24.5 11.5L30.5 14.8C39.2 16 45 23.5 45 34.8V43.8H21.5C22.8 38.8 27.6 34.6 29.8 29.4C27 31.2 23.8 32.2 20 32.4C17.6 32.5 16.2 30.8 16.8 28.4C17.8 24.4 21 20.2 25 17.6L24.5 11.5Z"
-        fill={`url(#${goldId})`}
-        stroke="#0B0E11"
-        stroke-width="1.4"
+        d="M32 3.5 L53.5 11.5 L57.5 32 C57.5 45.8 47.4 55.2 32 60.5 C16.6 55.2 6.5 45.8 6.5 32 L10.5 11.5 Z"
+        fill="url(#bm-bg)"
+        stroke="url(#bm-gold)"
+        stroke-width="2.2"
         stroke-linejoin="round"
       />
+      {/* Subtle inner brass hairline */}
       <path
-        d="M32.5 18.2C37.8 20.4 41.2 26.2 41.2 34.6V40.8"
-        stroke="#FFF4C2"
-        stroke-opacity="0.55"
-        stroke-width="1.5"
-        stroke-linecap="round"
+        d="M32 7.5 L50 14.3 L53.4 31.8 C53.4 43.2 44.8 51.3 32 56.1 C19.2 51.3 10.6 43.2 10.6 31.8 L14 14.3 Z"
+        stroke="#D9B14C"
+        stroke-width="0.9"
+        stroke-opacity="0.42"
+        stroke-linejoin="round"
       />
-      <path d="M22.2 23.2L26.2 21.8L24.6 24.4Z" fill="#0B0E11" />
-      <path d="M18.4 29.1L20.5 28.1L20 29.8Z" fill="#0B0E11" />
-      <path d="M19.2 45.2H45.2L46.6 48.2H17.8L19.2 45.2Z" fill={`url(#${goldId})`} />
-      <rect x="16" y="49.8" width="32" height="3.6" rx="1.6" fill={`url(#${goldId})`} />
+      {/* Sculpted geometric Staunton Knight silhouette */}
+      <path
+        d="M21 47.5 L43 47.5 L41 42.8 L39.2 42.8 C41.6 37.8 42.6 32.5 42 26.8 C41.3 20.6 37.8 16.2 32.6 14.6 L33.1 10.9 L28.2 14.2 C26.6 14.1 25.1 14.4 23.8 15.1 L21.6 11.8 L20.8 17.5 C18.8 20.2 17.2 23.6 15.7 26.9 C14.9 28.6 15.4 30.8 17 31.6 C18.6 32.4 20.5 31.8 22.1 30.7 C25 28.8 27.9 27.1 30.6 25.7 C30.8 28.6 29.2 31.3 26.3 34.4 C22.9 38.1 21.8 40.7 22.2 42.8 L23 42.8 Z"
+        fill="url(#bm-sheen)"
+      />
+      {/* Carved mane facets */}
+      <path
+        d="M34.5 18.8 C38 21.5 39.4 25.8 39.4 30.5 C39.4 34.6 38.5 38.5 36.8 41.6"
+        stroke="#14171F"
+        stroke-width="1.35"
+        stroke-linecap="round"
+        stroke-opacity="0.45"
+      />
+      {/* Crisp eye cutout */}
+      <circle cx="26.5" cy="21.4" r="1.45" fill="#14171F" />
+      {/* Subtle plinth rule */}
+      <path
+        d="M23 45.2 L41 45.2"
+        stroke="#14171F"
+        stroke-width="1.1"
+        stroke-linecap="round"
+        stroke-opacity="0.4"
+      />
     </svg>
   );
 }

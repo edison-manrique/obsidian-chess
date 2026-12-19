@@ -674,13 +674,36 @@ export class ChessBoardRenderer {
           const file = flipped ? 7 - col : col;
           const rank = flipped ? row : 7 - row;
           const isLight = ((file + rank) & 1) === 1;
+          const sx = col * sqSize;
+          const sy = row * sqSize;
           lctx.fillStyle = isLight ? theme.lightSquare : theme.darkSquare;
-          lctx.fillRect(col * sqSize, row * sqSize, sqSize, sqSize);
+          lctx.fillRect(sx, sy, sqSize, sqSize);
+
+          // Subtle bevel shading per square (cached once into offscreen layer = 0 per-frame cost)
+          lctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)';
+          lctx.fillRect(sx, sy, sqSize, 1);
+          lctx.fillRect(sx, sy, 1, sqSize);
+          lctx.fillStyle = isLight ? 'rgba(0, 0, 0, 0.045)' : 'rgba(0, 0, 0, 0.14)';
+          lctx.fillRect(sx, sy + sqSize - 1, sqSize, 1);
+          lctx.fillRect(sx + sqSize - 1, sy, 1, sqSize);
         }
       }
 
-      const fontPx = Math.max(10, Math.round(sqSize * 0.16));
-      lctx.font = `600 ${fontPx}px "JetBrains Mono", ui-monospace, monospace`;
+      // Soft directional satin studio lighting across the whole board surface
+      const sheen = lctx.createLinearGradient(0, 0, size, size);
+      sheen.addColorStop(0, 'rgba(255, 248, 224, 0.07)');
+      sheen.addColorStop(0.48, 'rgba(255, 255, 255, 0)');
+      sheen.addColorStop(1, 'rgba(5, 7, 12, 0.09)');
+      lctx.fillStyle = sheen;
+      lctx.fillRect(0, 0, size, size);
+
+      // Subtle recessed inner brass hairline frame
+      lctx.strokeStyle = 'rgba(217, 177, 76, 0.22)';
+      lctx.lineWidth = 1;
+      lctx.strokeRect(0.5, 0.5, size - 1, size - 1);
+
+      const fontPx = Math.max(10, Math.round(sqSize * 0.155));
+      lctx.font = `700 ${fontPx}px "JetBrains Mono", ui-monospace, monospace`;
       lctx.textBaseline = 'top';
       lctx.textAlign = 'left';
 
@@ -689,7 +712,8 @@ export class ChessBoardRenderer {
         const file = flipped ? 7 : 0;
         const isLight = ((file + rank) & 1) === 1;
         lctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
-        lctx.fillText(String(rank + 1), 4, row * sqSize + 3.5);
+        lctx.globalAlpha = 0.82;
+        lctx.fillText(String(rank + 1), 4.5, row * sqSize + 3.5);
       }
 
       lctx.textBaseline = 'bottom';
@@ -699,8 +723,10 @@ export class ChessBoardRenderer {
         const rank = flipped ? 7 : 0;
         const isLight = ((file + rank) & 1) === 1;
         lctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
-        lctx.fillText(String.fromCharCode(97 + file), (col + 1) * sqSize - 4, size - 3);
+        lctx.globalAlpha = 0.82;
+        lctx.fillText(String.fromCharCode(97 + file), (col + 1) * sqSize - 4.5, size - 3);
       }
+      lctx.globalAlpha = 1;
 
       lctx.restore();
     }
@@ -995,33 +1021,15 @@ export class ChessBoardRenderer {
       );
     }
 
-    // 10. Destination-square Move Quality Badge (Brillante !!, Genial !, etc.)
+    // 10. Destination-square Vector Move Quality Medal (Brillante !!, Genial !, etc.)
     if (!this.slideAnim && this.state.lastMove && this.state.lastMoveQuality) {
       const meta = getQualityMeta(this.state.lastMoveQuality);
       if (meta && meta.id !== 'buena' && meta.id !== 'excelente') {
         const { x, y } = this.squareToXY(this.state.lastMove.to);
-        const r = Math.max(8.5, sqSize * 0.165);
+        const r = Math.max(9, sqSize * 0.17);
         const bx = x + sqSize - r * 0.72;
         const by = y + r * 0.72;
-
-        ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-        ctx.shadowBlur = 4;
-        ctx.beginPath();
-        ctx.arc(bx, by, r, 0, Math.PI * 2);
-        ctx.fillStyle = meta.color;
-        ctx.fill();
-        ctx.lineWidth = 1.4;
-        ctx.strokeStyle = '#0B0E11';
-        ctx.stroke();
-
-        ctx.shadowColor = 'transparent';
-        ctx.fillStyle = meta.textColor;
-        ctx.font = `800 ${Math.round(r * 1.08)}px "Plus Jakarta Sans", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(meta.symbol, bx, by + 0.5);
-        ctx.restore();
+        this.drawQualityMedal(bx, by, r, meta.id, meta.color, meta.textColor, meta.symbol);
       }
     }
 
@@ -1065,6 +1073,87 @@ export class ChessBoardRenderer {
     ctx.restore();
   }
 
+  private drawQualityMedal(
+    bx: number,
+    by: number,
+    r: number,
+    quality: Exclude<MoveQuality, null>,
+    fill: string,
+    fg: string,
+    fallbackSymbol: string
+  ): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 1.5;
+
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#0E1117';
+    ctx.stroke();
+
+    // Inner specular ring
+    ctx.beginPath();
+    ctx.arc(bx, by, r * 0.82, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    if (quality === 'mejor') {
+      // Crisp 4-point star
+      ctx.fillStyle = fg;
+      const outer = r * 0.56;
+      const inner = r * 0.24;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 - Math.PI / 2;
+        const rad = i % 2 === 0 ? outer : inner;
+        const px = bx + Math.cos(ang) * rad;
+        const py = by + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else if (quality === 'brillante') {
+      // Crisp twin exclamation marks
+      ctx.fillStyle = fg;
+      const bw = Math.max(1.8, r * 0.2);
+      const bh = r * 0.56;
+      for (const ox of [-r * 0.24, r * 0.24]) {
+        ctx.beginPath();
+        ctx.roundRect(bx + ox - bw / 2, by - r * 0.48, bw, bh, bw / 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(bx + ox, by + r * 0.34, bw * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (quality === 'genial') {
+      ctx.fillStyle = fg;
+      const bw = Math.max(2, r * 0.24);
+      ctx.beginPath();
+      ctx.roundRect(bx - bw / 2, by - r * 0.48, bw, r * 0.58, bw / 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(bx, by + r * 0.34, bw * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = fg;
+      ctx.font = `800 ${Math.round(r * 1.06)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fallbackSymbol, bx, by + 0.5);
+    }
+
+    ctx.restore();
+  }
+
   private drawArrow(
     fromSq: number,
     toSq: number,
@@ -1087,38 +1176,38 @@ export class ChessBoardRenderer {
 
     const ux = dx / len;
     const uy = dy / len;
-    const headLen = sqSize * 0.28 * weightScale;
-    const headWidth = sqSize * 0.2 * weightScale;
-    const shaftWidth = sqSize * 0.105 * weightScale;
+    const headLen = sqSize * 0.3 * weightScale;
+    const headWidth = sqSize * 0.22 * weightScale;
+    const shaftWidth = sqSize * 0.1 * weightScale;
 
-    const startX = x1 + ux * (sqSize * 0.18);
-    const startY = y1 + uy * (sqSize * 0.18);
-    const endX = x2 - ux * (headLen * 0.72);
-    const endY = y2 - uy * (headLen * 0.72);
-
-    ctx.save();
-    ctx.fillStyle = color;
-    ctx.strokeStyle = color;
-    ctx.lineCap = 'round';
-    ctx.lineWidth = shaftWidth;
-
-    ctx.beginPath();
-    ctx.moveTo(startX, startY);
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
-
+    const startX = x1 + ux * (sqSize * 0.16);
+    const startY = y1 + uy * (sqSize * 0.16);
     const tipX = x2 - ux * (sqSize * 0.08);
     const tipY = y2 - uy * (sqSize * 0.08);
     const baseX = tipX - ux * headLen;
     const baseY = tipY - uy * headLen;
+    const halfShaft = shaftWidth * 0.5;
     const px = -uy;
     const py = ux;
 
+    // Single seamless polygon so translucent arrows have zero internal overlap seam
+    ctx.save();
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
+    ctx.moveTo(startX + px * halfShaft, startY + py * halfShaft);
+    ctx.lineTo(baseX + px * halfShaft, baseY + py * halfShaft);
     ctx.lineTo(baseX + px * headWidth, baseY + py * headWidth);
+    ctx.lineTo(tipX, tipY);
     ctx.lineTo(baseX - px * headWidth, baseY - py * headWidth);
+    ctx.lineTo(baseX - px * halfShaft, baseY - py * halfShaft);
+    ctx.lineTo(startX - px * halfShaft, startY - py * halfShaft);
     ctx.closePath();
+
+    ctx.strokeStyle = 'rgba(10, 12, 16, 0.36)';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    ctx.fillStyle = color;
     ctx.fill();
     ctx.restore();
   }

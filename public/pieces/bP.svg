@@ -1,1 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" style="color-scheme:light only" viewBox="0 0 800 800"><path d="M489.3 418.3c.1-17 12-25.1 65.1-29.9V330h-90.7c32-19.5 52.8-53.5 52.8-92.9 0-61.9-51.3-110.4-116.7-110.4s-116.7 48.5-116.7 110.4a108 108 0 0 0 52.8 92.9h-91.4v58.4c53.7 4.8 65.2 12.9 65.2 29.8 0 60.7-37.6 131.5-115.5 200.1l.1 64c0 18.6 93.2 32 205.3 32s205.4-13.5 205.4-32l.1-64c-77.9-68.5-115.8-139.4-115.8-200"/><path fill="none" stroke="#f2f2f2" stroke-linecap="round" stroke-miterlimit="10" stroke-width="19.4" d="M232.1 627.2c0 13.7 76 25.7 167.6 25.7 91.5 0 167.4-11 167.4-24.6"/><path fill="none" stroke="#f2f2f2" stroke-linecap="round" stroke-miterlimit="10" stroke-width="16.2" d="M400.9 150.3c-24-.2-47.6 8.6-66.3 27.3a87.5 87.5 0 0 0-20 95.3"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bp-body" x1="20%" y1="10%" x2="84%" y2="95%">
+      <stop offset="0%" stop-color="#4A5261"/>
+      <stop offset="46%" stop-color="#222630"/>
+      <stop offset="100%" stop-color="#0E1015"/>
+    </linearGradient>
+    <radialGradient id="bp-head" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#586173"/>
+      <stop offset="52%" stop-color="#232832"/>
+      <stop offset="100%" stop-color="#0C0E13"/>
+    </radialGradient>
+    <linearGradient id="bp-base" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#14171E"/>
+      <stop offset="32%" stop-color="#434A59"/>
+      <stop offset="68%" stop-color="#262B36"/>
+      <stop offset="100%" stop-color="#0E1015"/>
+    </linearGradient>
+    <linearGradient id="bp-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2DC9B"/>
+      <stop offset="55%" stop-color="#D4AE52"/>
+      <stop offset="100%" stop-color="#9A762B"/>
+    </linearGradient>
+  </defs>
+  <!-- Base shadow plinth -->
+  <path d="M23 90 L77 90 C78.5 90 79.5 88.8 79 87.3 L76 80.5 L24 80.5 L21 87.3 C20.5 88.8 21.5 90 23 90 Z" fill="url(#bp-base)" stroke="url(#bp-gold)" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Pedestal body -->
+  <path d="M28 80.5 C31.5 70 38.5 60 40.5 47 L59.5 47 C61.5 60 68.5 70 72 80.5 Z" fill="url(#bp-body)" stroke="#090A0D" stroke-width="2.1" stroke-linejoin="round"/>
+  <path d="M28 80.5 C31.5 70 38.5 60 40.5 47 L59.5 47 C61.5 60 68.5 70 72 80.5 Z" fill="none" stroke="url(#bp-gold)" stroke-width="1.4" stroke-linejoin="round" opacity="0.86"/>
+  <!-- Sculpted collar -->
+  <path d="M35.5 47 C35.5 43.2 40 41.2 50 41.2 C60 41.2 64.5 43.2 64.5 47 C64.5 49.4 60 50.8 50 50.8 C40 50.8 35.5 49.4 35.5 47 Z" fill="url(#bp-base)" stroke="url(#bp-gold)" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Head sphere -->
+  <circle cx="50" cy="29.5" r="13.5" fill="url(#bp-head)" stroke="url(#bp-gold)" stroke-width="1.9"/>
+  <!-- Subtle brushed highlight arcs -->
+  <path d="M41.5 25 C43.5 20.5 47 18.8 50.5 19" fill="none" stroke="#F4E2A9" stroke-width="1.8" stroke-linecap="round" opacity="0.72"/>
+  <path d="M41.5 55 C40 63.5 36 71 33 76.5" fill="none" stroke="#E5C46D" stroke-width="1.6" stroke-linecap="round" opacity="0.45"/>
+  <path d="M27.5 84.8 L72.5 84.8" fill="none" stroke="#D4AE52" stroke-width="1.3" stroke-linecap="round" opacity="0.5"/>
+</svg>

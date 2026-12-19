@@ -21,10 +21,6 @@ export function ChessPieceSvg(props: {
         display: 'block',
         'object-fit': 'contain',
         'user-select': 'none',
-        filter:
-          props.color === COLOR_BLACK
-            ? 'drop-shadow(0 0 1px rgba(244, 224, 172, 0.58))'
-            : undefined,
       }}
     />
   );

@@ -86,9 +86,102 @@ export function normalizeScoreToWhite(
 
 export interface BestMoveResult {
   bestmove: string;
+  /** True top-line move from Stockfish (differs from bestmove when lower tiers sample suboptimal moves) */
+  engineBestMove: string;
+  searchDepth: number;
   ponder: string | null;
   whiteCp: number | null;
   whiteMate: number | null;
+}
+
+export function parseUciEloRange(line: string): { min: number; max: number } | null {
+  if (!line.startsWith('option name UCI_Elo ')) return null;
+  const minMatch = line.match(/\bmin\s+(\d+)/);
+  const maxMatch = line.match(/\bmax\s+(\d+)/);
+  if (!minMatch || !maxMatch) return null;
+  const min = Number.parseInt(minMatch[1], 10);
+  const max = Number.parseInt(maxMatch[1], 10);
+  if (Number.isNaN(min) || Number.isNaN(max) || min >= max) return null;
+  return { min, max };
+}
+
+function lineScoreForMover(line: PvLine, turn: PlayerColor): number {
+  const sign = turn === COLOR_WHITE ? 1 : -1;
+  if (line.scoreMate !== null) {
+    const m = line.scoreMate * sign;
+    return m > 0 ? 30000 - m * 100 : -30000 - m * 100;
+  }
+  return (line.scoreCp ?? 0) * sign;
+}
+
+/**
+ * Selects a move from Stockfish MultiPV lines calibrated to the requested difficulty.
+ * High tiers (maxCpSpread <= 0) always return Stockfish's best move.
+ * Lower tiers probabilistically choose human-like suboptimal lines so every level feels distinct.
+ */
+export function pickMoveForDifficulty(
+  lines: PvLine[],
+  fallbackBestMove: string,
+  turn: PlayerColor,
+  preset: DifficultyPreset,
+  rng: () => number = Math.random
+): PvLine | { pvUci: string[]; scoreCp: number | null; scoreMate: number | null } {
+  const validLines = lines
+    .filter((l) => l.pvUci.length > 0)
+    .sort((a, b) => a.multipv - b.multipv);
+
+  if (validLines.length <= 1 || (preset.maxCpSpread <= 0 && preset.blunderRate <= 0)) {
+    return (
+      validLines[0] ?? {
+        pvUci: [fallbackBestMove],
+        scoreCp: null,
+        scoreMate: null,
+      }
+    );
+  }
+
+  const bestScore = lineScoreForMover(validLines[0], turn);
+
+  // Never throw away a forced mate-in-1/2 on Club+, only allow casual players to miss tactics.
+  if (preset.id !== 'casual' && validLines[0].scoreMate !== null && bestScore > 29000) {
+    return validLines[0];
+  }
+
+  const candidates = validLines.filter((line) => {
+    const s = lineScoreForMover(line, turn);
+    const loss = bestScore - s;
+    // Don't randomly walk into mate-in-1 unless it's already forced
+    if (bestScore > -20000 && s < -29000) return false;
+    return loss <= preset.maxCpSpread;
+  });
+
+  if (candidates.length <= 1) {
+    return validLines[0];
+  }
+
+  // Trigger a human-like inaccuracy/blunder pick based on preset.blunderRate
+  if (rng() < preset.blunderRate) {
+    const suboptimal = candidates.slice(1);
+    const pickIdx = Math.min(
+      suboptimal.length - 1,
+      Math.floor(rng() * suboptimal.length)
+    );
+    return suboptimal[pickIdx];
+  }
+
+  // Otherwise softly weight near-best moves so openings and middlegames stay varied
+  const weights = candidates.map((line) => {
+    const loss = Math.max(0, bestScore - lineScoreForMover(line, turn));
+    const scale = preset.id === 'casual' ? 140 : 65;
+    return Math.exp(-loss / scale);
+  });
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+  let r = rng() * totalWeight;
+  for (let i = 0; i < candidates.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return candidates[i];
+  }
+  return candidates[0];
 }
 
 export type EvalListener = (snapshot: EvalSnapshot) => void;
@@ -104,6 +197,7 @@ export class StockfishClient {
 
   private activeMode: 'idle' | 'analyze' | 'play' = 'idle';
   private activeGen = 0;
+  private activePlayPreset: DifficultyPreset | null = null;
   private isSearching = false;
   private stopWaitResolvers: Array<() => void> = [];
 
@@ -124,6 +218,7 @@ export class StockfishClient {
   private lastSkillLevel = -1;
   private lastLimitStrength: boolean | null = null;
   private lastElo = -1;
+  private eloRange: { min: number; max: number } = { min: 1320, max: 3190 };
   private pvSanCache = new Map<string, string[]>();
 
   setEvalListener(listener: EvalListener | null): void {
@@ -133,6 +228,10 @@ export class StockfishClient {
   setPvSanConverter(fn: ((fen: string, pvUci: string[]) => string[]) | null): void {
     this.pvSanConverter = fn;
     this.pvSanCache.clear();
+  }
+
+  private clampElo(elo: number): number {
+    return Math.max(this.eloRange.min, Math.min(this.eloRange.max, Math.round(elo)));
   }
 
   private applyEngineOptions(options: {
@@ -145,17 +244,21 @@ export class StockfishClient {
       this.currentMultiPv = options.multiPv;
       this.send(`setoption name MultiPV value ${options.multiPv}`);
     }
-    if (this.lastSkillLevel !== options.skillLevel) {
-      this.lastSkillLevel = options.skillLevel;
-      this.send(`setoption name Skill Level value ${options.skillLevel}`);
-    }
     if (this.lastLimitStrength !== options.limitStrength) {
       this.lastLimitStrength = options.limitStrength;
-      this.send(`setoption name UCI_LimitStrength value ${options.limitStrength ? 'true' : 'false'}`);
+      this.send(
+        `setoption name UCI_LimitStrength value ${options.limitStrength ? 'true' : 'false'}`
+      );
     }
-    if (options.limitStrength && options.elo !== undefined && this.lastElo !== options.elo) {
-      this.lastElo = options.elo;
-      this.send(`setoption name UCI_Elo value ${options.elo}`);
+    if (options.limitStrength && options.elo !== undefined) {
+      const clamped = this.clampElo(options.elo);
+      if (this.lastElo !== clamped) {
+        this.lastElo = clamped;
+        this.send(`setoption name UCI_Elo value ${clamped}`);
+      }
+    } else if (this.lastSkillLevel !== options.skillLevel) {
+      this.lastSkillLevel = options.skillLevel;
+      this.send(`setoption name Skill Level value ${options.skillLevel}`);
     }
   }
 
@@ -286,7 +389,17 @@ export class StockfishClient {
     const line = rawLine.trim();
     if (!line) return;
 
+    if (line.startsWith('option name UCI_Elo ')) {
+      const parsedRange = parseUciEloRange(line);
+      if (parsedRange) {
+        this.eloRange = parsedRange;
+      }
+      return;
+    }
+
     if (line === 'uciok') {
+      this.send('setoption name Threads value 1');
+      this.send('setoption name Hash value 16');
       this.send('setoption name MultiPV value 3');
       this.currentMultiPv = 3;
       this.send('isready');
@@ -341,19 +454,29 @@ export class StockfishClient {
       const parsed = parseBestMoveLine(line);
       if (this.activeMode === 'play' && this.pendingPlayResolve) {
         const resolve = this.pendingPlayResolve;
+        const preset = this.activePlayPreset;
         this.pendingPlayResolve = null;
+        this.activePlayPreset = null;
         if (this.pendingPlayTimer !== null) {
           clearTimeout(this.pendingPlayTimer);
           this.pendingPlayTimer = null;
         }
         this.activeMode = 'idle';
-        const topLine = this.activeLines.get(1);
         if (!parsed) {
           resolve(null);
         } else {
+          const allLines = Array.from(this.activeLines.values());
+          const chosen =
+            preset && allLines.length > 0
+              ? pickMoveForDifficulty(allLines, parsed.bestmove, this.activeTurn, preset)
+              : null;
+          const chosenMove = chosen?.pvUci[0] ?? parsed.bestmove;
+          const topLine = this.activeLines.get(1);
           resolve({
-            bestmove: parsed.bestmove,
-            ponder: parsed.ponder,
+            bestmove: chosenMove,
+            engineBestMove: topLine?.pvUci[0] ?? parsed.bestmove,
+            searchDepth: this.activeDepth,
+            ponder: chosenMove === parsed.bestmove ? parsed.ponder : null,
             whiteCp: topLine?.scoreCp ?? null,
             whiteMate: topLine?.scoreMate ?? null,
           });
@@ -476,6 +599,7 @@ export class StockfishClient {
 
       this.activeMode = 'play';
       this.activeGen = gen;
+      this.activePlayPreset = preset;
       this.activeFen = fen;
       this.activeTurn = turn;
       this.activeLines.clear();
@@ -484,7 +608,7 @@ export class StockfishClient {
       this.activeNps = 0;
 
       this.applyEngineOptions({
-        multiPv: 1,
+        multiPv: Math.max(1, preset.multiPv),
         skillLevel: preset.skillLevel,
         limitStrength: preset.limitStrength,
         elo: preset.elo,
@@ -504,7 +628,7 @@ export class StockfishClient {
           }
         }, preset.movetimeMs + 3000);
         this.isSearching = true;
-        this.send(`go movetime ${preset.movetimeMs}`);
+        this.send(`go depth ${preset.depth} movetime ${preset.movetimeMs}`);
       });
     });
   }
@@ -537,6 +661,7 @@ export class StockfishClient {
     this.readyResolvers = [];
     this.isSearching = false;
     this.activeMode = 'idle';
+    this.activePlayPreset = null;
     this.currentMultiPv = -1;
     this.lastSkillLevel = -1;
     this.lastLimitStrength = null;

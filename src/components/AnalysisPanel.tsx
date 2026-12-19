@@ -190,11 +190,11 @@ export function AnalysisPanel() {
             title="Temas de tablero"
             data-testid="theme-picker-btn"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-              <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />
-              <rect x="12" y="3.5" width="8.5" height="8.5" fill="currentColor" stroke="none" opacity="0.85" />
-              <rect x="3.5" y="12" width="8.5" height="8.5" fill="currentColor" stroke="none" opacity="0.85" />
-              <path d="M12 3.5v17M3.5 12h17" stroke-width="1.5" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+              <path d="M12 3.5h5.5a3 3 0 0 1 3 3V12H12V3.5z" fill="currentColor" stroke="none" opacity="0.88" />
+              <path d="M3.5 12H12v8.5H6.5a3 3 0 0 1-3-3V12z" fill="currentColor" stroke="none" opacity="0.88" />
+              <path d="M12 3.5v17M3.5 12h17" stroke-width="1.25" opacity="0.6" />
             </svg>
           </button>
           <button
@@ -209,8 +209,9 @@ export function AnalysisPanel() {
             title="Flechas del motor"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <circle cx="6.5" cy="17.5" r="2.2" />
-              <path d="M8.4 15.6L18.5 5.5M12.2 5.5H18.5V11.8" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="6.2" cy="17.8" r="2.1" fill="currentColor" stroke="none" />
+              <path d="M8.1 15.9L18.2 5.8" stroke-linecap="round" />
+              <path d="M12 5.5h6.5V12" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
           <button
@@ -224,10 +225,10 @@ export function AnalysisPanel() {
             aria-label="Mostrar u ocultar mapa de amenazas"
             title="Mapa de amenazas"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-              <circle cx="12" cy="12" r="6.75" />
-              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-              <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke-linecap="round" />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+              <circle cx="12" cy="12" r="6.5" />
+              <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
+              <path d="M12 2.8v2.8M12 18.4v2.8M2.8 12h2.8M18.4 12h2.8" stroke-linecap="round" />
             </svg>
           </button>
           <button
@@ -240,13 +241,15 @@ export function AnalysisPanel() {
             <Show
               when={!gameStore.muted()}
               fallback={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                  <path d="M11 5.5L6.5 9.2H3v5.6h3.5l4.5 3.7V5.5zM21 9.5l-5 5M16 9.5l5 5" stroke-linecap="round" stroke-linejoin="round" />
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                  <path d="M10.8 5.6L6.4 9.2H3.2v5.6h3.2l4.4 3.6V5.6z" stroke-linejoin="round" />
+                  <path d="M20.5 9.6l-4.8 4.8M15.7 9.6l4.8 4.8" stroke-linecap="round" />
                 </svg>
               }
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                <path d="M11 5.5L6.5 9.2H3v5.6h3.5l4.5 3.7V5.5zM15.4 8.6a4.8 4.8 0 0 1 0 6.8M18.6 5.6a9.2 9.2 0 0 1 0 12.8" stroke-linecap="round" stroke-linejoin="round" />
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M10.8 5.6L6.4 9.2H3.2v5.6h3.2l4.4 3.6V5.6z" stroke-linejoin="round" />
+                <path d="M15.2 8.8a4.6 4.6 0 0 1 0 6.4M18.2 5.9a8.8 8.8 0 0 1 0 12.2" stroke-linecap="round" />
               </svg>
             </Show>
           </button>
@@ -258,7 +261,7 @@ export function AnalysisPanel() {
             title="Menú [P]"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-              <path d="M4.5 7h15M4.5 12h15M4.5 17h15" stroke-linecap="round" />
+              <path d="M4.5 7.5h15M4.5 12h15M4.5 16.5h15" stroke-linecap="round" />
             </svg>
           </button>
         </div>
@@ -392,15 +395,13 @@ export function AnalysisPanel() {
       {/* Líneas en vivo MultiPV */}
       <div class={styles.sectionBlock}>
         <div class={styles.sectionHeader}>
-          <span class={styles.sectionLabel}>Líneas en vivo Stockfish 19</span>
+          <span class={styles.sectionLabel}>Stockfish 19 Lite</span>
           <span class={styles.engineMeta} data-testid="engine-telemetry">
             {gameStore.evalSnapshot().depth > 0
-              ? `Prof. ${gameStore.evalSnapshot().depth} · ${Math.round(
-                  gameStore.evalSnapshot().nps / 1000
-                )}k n/s`
+              ? `Prof. ${gameStore.evalSnapshot().depth}`
               : gameStore.analysisEnabled()
                 ? 'Evaluando…'
-                : 'Pausado'}
+                : 'En pausa'}
           </span>
         </div>
 
@@ -461,8 +462,7 @@ export function AnalysisPanel() {
           <span class={styles.sectionLabel}>Jugadas</span>
           <div class={styles.sectionMetaGroup}>
             <span class={styles.engineMeta}>
-              {gameStore.history().length} medias jug. · WASM{' '}
-              {Math.round(gameStore.arenaBytes().used / 1024)} KB
+              {gameStore.history().length} {gameStore.history().length === 1 ? 'jugada' : 'jugadas'}
             </span>
             <button
               type="button"
@@ -619,8 +619,12 @@ export function AnalysisPanel() {
             onClick={() => gameStore.jumpToPly(0)}
             disabled={gameStore.viewPly() === 0}
             aria-label="Posición inicial"
+            title="Posición inicial [Inicio]"
           >
-            |&lt;
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 6v12" />
+              <path d="M18 6l-7 6 7 6V6z" fill="currentColor" stroke="none" />
+            </svg>
           </button>
           <button
             type="button"
@@ -628,8 +632,11 @@ export function AnalysisPanel() {
             onClick={() => gameStore.jumpToPly(gameStore.viewPly() - 1)}
             disabled={gameStore.viewPly() === 0}
             aria-label="Jugada anterior"
+            title="Jugada anterior [←]"
           >
-            &lt;
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
           </button>
           <button
             type="button"
@@ -637,8 +644,11 @@ export function AnalysisPanel() {
             onClick={() => gameStore.jumpToPly(gameStore.viewPly() + 1)}
             disabled={gameStore.viewPly() >= gameStore.history().length}
             aria-label="Jugada siguiente"
+            title="Jugada siguiente [→]"
           >
-            &gt;
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
           </button>
           <button
             type="button"
@@ -646,8 +656,12 @@ export function AnalysisPanel() {
             onClick={() => gameStore.jumpToPly(gameStore.history().length)}
             disabled={gameStore.viewPly() >= gameStore.history().length}
             aria-label="Última jugada"
+            title="Última jugada [Fin]"
           >
-            &gt;|
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6v12" />
+              <path d="M6 6l7 6-7 6V6z" fill="currentColor" stroke="none" />
+            </svg>
           </button>
         </div>
       </div>
