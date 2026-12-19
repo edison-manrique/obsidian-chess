@@ -273,6 +273,10 @@ export class ChessBoardRenderer {
       this.lastDraggedMove = null;
     }
 
+    if (!animateSlide) {
+      this.slideAnim = null;
+    }
+
     if (
       animateSlide &&
       next.lastMove &&
@@ -1123,8 +1127,8 @@ export class ChessBoardRenderer {
       if (meta && meta.id !== 'buena') {
         const { x, y } = this.squareToXY(this.state.lastMove.to);
         const r = Math.max(9.5, sqSize * 0.175);
-        const bx = x + sqSize - r * 0.65;
-        const by = y + r * 0.65;
+        const bx = Math.min(this.cssSize - r - 1.5, Math.max(r + 1.5, x + sqSize - r * 0.62));
+        const by = Math.min(this.cssSize - r - 1.5, Math.max(r + 1.5, y + r * 0.62));
         this.drawQualityMedal(bx, by, r, meta.id, meta.color, meta.textColor, meta.symbol);
       }
     }
@@ -1234,11 +1238,15 @@ export class ChessBoardRenderer {
 
       if (winnerKingSq >= 0) {
         const { x, y } = this.squareToXY(winnerKingSq);
-        this.drawOutcomeBadge(x + sqSize - badgeR * 0.62, y + badgeR * 0.62, badgeR, true);
+        const bx = Math.min(this.cssSize - badgeR - 1.5, Math.max(badgeR + 1.5, x + sqSize - badgeR * 0.62));
+        const by = Math.min(this.cssSize - badgeR - 1.5, Math.max(badgeR + 1.5, y + badgeR * 0.62));
+        this.drawOutcomeBadge(bx, by, badgeR, true);
       }
       if (loserKingSq >= 0) {
         const { x, y } = this.squareToXY(loserKingSq);
-        this.drawOutcomeBadge(x + sqSize - badgeR * 0.62, y + badgeR * 0.62, badgeR, false);
+        const bx = Math.min(this.cssSize - badgeR - 1.5, Math.max(badgeR + 1.5, x + sqSize - badgeR * 0.62));
+        const by = Math.min(this.cssSize - badgeR - 1.5, Math.max(badgeR + 1.5, y + badgeR * 0.62));
+        this.drawOutcomeBadge(bx, by, badgeR, false);
       }
     }
 
@@ -1416,7 +1424,8 @@ export class ChessBoardRenderer {
       ctx.fill();
     } else {
       ctx.fillStyle = fg;
-      ctx.font = `800 ${Math.round(r * 1.08)}px "Inter", "Plus Jakarta Sans", sans-serif`;
+      const fontScale = fallbackSymbol.length >= 2 ? 0.94 : 1.12;
+      ctx.font = `900 ${Math.round(r * fontScale)}px "Inter", "Plus Jakarta Sans", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(fallbackSymbol, bx, by + 0.5);

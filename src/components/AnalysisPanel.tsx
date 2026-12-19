@@ -77,6 +77,51 @@ function shouldShowTableBadge(q: MoveQuality): boolean {
   return q !== null && q !== 'buena';
 }
 
+function QualityMedalIcon(props: { quality: Exclude<MoveQuality, null>; compact?: boolean }) {
+  const meta = () => getQualityMeta(props.quality)!;
+  const svgSize = () => (props.compact ? 8 : 9);
+  return (
+    <span
+      class={props.compact ? styles.qualityTagBadge : styles.qualityCounterDot}
+      style={{
+        'background-color': meta().color,
+        color: meta().textColor,
+      }}
+      data-quality-badge={props.quality}
+      aria-hidden="true"
+    >
+      <Show
+        when={props.quality !== 'mejor'}
+        fallback={
+          <svg width={svgSize()} height={svgSize()} viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2.4l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7-5.9-3.2-5.9 3.2 1.2-6.7-4.9-4.7 6.7-.9z" />
+          </svg>
+        }
+      >
+        <Show
+          when={props.quality !== 'excelente'}
+          fallback={
+            <svg
+              width={svgSize()}
+              height={svgSize()}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M5 12.5l4.6 4.6L19 7.5" />
+            </svg>
+          }
+        >
+          {meta().symbol}
+        </Show>
+      </Show>
+    </span>
+  );
+}
+
 export function AnalysisPanel() {
   const [fenEdit, setFenEdit] = createSignal<{ baseFen: string; value: string } | null>(null);
   const [copiedFen, setCopiedFen] = createSignal(false);
@@ -888,34 +933,7 @@ export function AnalysisPanel() {
             <For each={qualitySummaryItems()} keyed={(item) => item.id}>
               {(item) => (
                 <span class={styles.qualityCounterItem}>
-                  <span
-                    class={styles.qualityCounterDot}
-                    style={{
-                      'background-color': item().color,
-                      color: item().darkInk ? '#1F1A0D' : '#FFFFFF',
-                    }}
-                    aria-hidden="true"
-                  >
-                    <Show
-                      when={item().id !== 'mejor'}
-                      fallback={
-                        <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M12 2.4l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7-5.9-3.2-5.9 3.2 1.2-6.7-4.9-4.7 6.7-.9z" />
-                        </svg>
-                      }
-                    >
-                      <Show
-                        when={item().id !== 'excelente'}
-                        fallback={
-                          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M5 12.5l4.6 4.6L19 7.5" />
-                          </svg>
-                        }
-                      >
-                        {item().symbol}
-                      </Show>
-                    </Show>
-                  </span>
+                  <QualityMedalIcon quality={item().id} />
                   <span style={{ color: item().color }}>
                     {item().count} {item().label}
                   </span>
@@ -965,7 +983,10 @@ export function AnalysisPanel() {
                 >
                   {(m) => (
                     <span class={`${styles.activeQualityLabel} ${qualityCssClass(mv().quality)}`}>
-                      {m().label} {m().symbol}
+                      <span>{m().label}</span>
+                      <Show when={mv().quality !== 'buena'}>
+                        <QualityMedalIcon quality={m().id} />
+                      </Show>
                     </span>
                   )}
                 </Show>
@@ -1008,15 +1029,7 @@ export function AnalysisPanel() {
                       >
                         <span>{pair().white.san}</span>
                         <Show when={shouldShowTableBadge(pair().white.quality) && wMeta()}>
-                          {(m) => (
-                            <span
-                              class={`${styles.qualityTag} ${qualityCssClass(
-                                pair().white.quality
-                              )}`}
-                            >
-                              {m().symbol}
-                            </span>
-                          )}
+                          {(m) => <QualityMedalIcon quality={m().id} compact />}
                         </Show>
                       </button>
                       <Show when={pair().black} fallback={<span />}>
@@ -1038,15 +1051,7 @@ export function AnalysisPanel() {
                             >
                               <span>{blackMove().san}</span>
                               <Show when={shouldShowTableBadge(blackMove().quality) && bMeta()}>
-                                {(m) => (
-                                  <span
-                                    class={`${styles.qualityTag} ${qualityCssClass(
-                                      blackMove().quality
-                                    )}`}
-                                  >
-                                    {m().symbol}
-                                  </span>
-                                )}
+                                {(m) => <QualityMedalIcon quality={m().id} compact />}
                               </Show>
                             </button>
                           );

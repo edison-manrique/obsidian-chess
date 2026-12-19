@@ -962,9 +962,9 @@ function createGameStore() {
   }
 
   function getActiveLastMoveQuality(): MoveQuality {
-    const ply = liveViewPly;
+    const ply = viewPly();
     if (ply <= 0) return null;
-    const rec = liveHistory[ply - 1];
+    const rec = history()[ply - 1];
     return rec?.quality ?? null;
   }
 
@@ -1505,6 +1505,7 @@ function createGameStore() {
         setCaptured(previewEngine.getCapturedSummary());
         const rec = clamped > 0 ? h[clamped - 1] : null;
         setLastMove(rec ? { from: rec.from, to: rec.to } : null);
+        setLastMoveFlags({ animate: false, capture: false });
         setBoardVersion((v) => v + 1);
       }
 
