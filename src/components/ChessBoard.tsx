@@ -41,6 +41,7 @@ export function ChessBoard() {
       showArrows,
       hintMove: gameStore.hintMove(),
       attackMap: gameStore.getAttackMapBytes(),
+      detailedThreatMap: gameStore.getDetailedThreatMap(),
       showThreatMap: gameStore.showThreatMap(),
       interactive,
       canPremove,

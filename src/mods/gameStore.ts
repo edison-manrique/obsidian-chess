@@ -2,8 +2,10 @@ import { createSignal } from 'solid-js';
 import { classifyMove, computeMoveAccuracy } from './moveClassifier';
 import { soundFx } from './soundFx';
 import { StockfishClient } from './stockfishClient';
+import { computeDetailedThreatMap, type DetailedThreatMap } from './threatAnalyzer';
 import {
   BOARD_THEMES,
+  BOT_PACE_MAP,
   COLOR_BLACK,
   COLOR_WHITE,
   DEFAULT_THEME_ID,
@@ -13,8 +15,10 @@ import {
   GameStatus,
   PIECE_QUEEN,
   START_FEN,
+  TIME_CONTROL_MAP,
   algebraicToSquare,
   type AppState,
+  type BotPaceId,
   type CapturedSummary,
   type DifficultyId,
   type DifficultyPreset,
@@ -25,6 +29,7 @@ import {
   type MoveRecord,
   type PendingPromotion,
   type PlayerColor,
+  type TimeControlId,
 } from './types';
 import { ChessWasmEngine } from './wasmEngine';
 
@@ -144,6 +149,20 @@ function createGameStore() {
   const [gameMode, setGameMode] = createSignal<GameMode>('play');
   const [playerColor, setPlayerColor] = createSignal<PlayerColor>(COLOR_WHITE);
   const [difficulty, setDifficulty] = createSignal<DifficultyId>('club');
+  const [whiteBotDifficulty, setWhiteBotDifficulty] = createSignal<DifficultyId>('club');
+  const [blackBotDifficulty, setBlackBotDifficulty] = createSignal<DifficultyId>('master');
+  const [botPace, setBotPace] = createSignal<BotPaceId>('normal');
+  const [botBattlePaused, setBotBattlePaused] = createSignal<boolean>(false);
+  const [autoFlipPvp, setAutoFlipPvp] = createSignal<boolean>(false);
+
+  const [timeControl, setTimeControl] = createSignal<TimeControlId>('unlimited');
+  const [whiteTimeMs, setWhiteTimeMs] = createSignal<number>(0);
+  const [blackTimeMs, setBlackTimeMs] = createSignal<number>(0);
+  let liveWhiteTimeMs = 0;
+  let liveBlackTimeMs = 0;
+  let clockInterval: number | null = null;
+  let lastClockTickAt = 0;
+
   const [themeId, setThemeIdSignal] = createSignal<string>(loadSavedThemeId());
   const [flipped, setFlipped] = createSignal<boolean>(false);
   const [muted, setMuted] = createSignal<boolean>(false);
@@ -205,6 +224,96 @@ function createGameStore() {
 
   let botMoveToken = 0;
   let hintToken = 0;
+  let cachedThreatVersion = -1;
+  let cachedThreatMap: DetailedThreatMap | null = null;
+
+  function setClockValues(w: number, b: number): void {
+    liveWhiteTimeMs = w;
+    liveBlackTimeMs = b;
+    setWhiteTimeMs(w);
+    setBlackTimeMs(b);
+  }
+
+  function stopClockLoop(): void {
+    if (clockInterval !== null && typeof window !== 'undefined') {
+      window.clearInterval(clockInterval);
+      clockInterval = null;
+    }
+  }
+
+  function handleFlagFall(loser: PlayerColor): void {
+    stopClockLoop();
+    botMoveToken++;
+    hintToken++;
+    stockfish.stop();
+    setStockfishThinking(false);
+    setPremove(null);
+    setPendingPromotion(null);
+    setGameStatus(
+      loser === COLOR_WHITE ? GameStatus.TimeoutBlackWin : GameStatus.TimeoutWhiteWin
+    );
+    const isPlayerWin =
+      gameMode() === 'play' ? loser !== playerColor() : loser === COLOR_BLACK;
+    soundFx.playGameOver(isPlayerWin, false);
+    window.setTimeout(() => {
+      if (appState() === 'playing') {
+        syncBodyState('gameover');
+      }
+    }, 350);
+  }
+
+  function ensureClockLoop(): void {
+    if (typeof window === 'undefined') return;
+    if (timeControl() === 'unlimited') {
+      stopClockLoop();
+      return;
+    }
+    if (clockInterval !== null) return;
+    lastClockTickAt = performance.now();
+    clockInterval = window.setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(250, Math.max(0, now - lastClockTickAt));
+      lastClockTickAt = now;
+
+      if (appState() !== 'playing') return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (gameMode() === 'analysis') return;
+      if (gameMode() === 'bot_vs_bot' && botBattlePaused()) return;
+      if (gameStatus() !== GameStatus.Playing) {
+        stopClockLoop();
+        return;
+      }
+      // In human games, start ticking after White's first move (or immediately in bot vs bot)
+      if (gameMode() !== 'bot_vs_bot' && liveHistory.length === 0) return;
+
+      const activeTurn = engine ? engine.getTurn() : turn();
+      if (activeTurn === COLOR_WHITE) {
+        const next = Math.max(0, liveWhiteTimeMs - dt);
+        liveWhiteTimeMs = next;
+        setWhiteTimeMs(next);
+        if (next <= 0) handleFlagFall(COLOR_WHITE);
+      } else {
+        const next = Math.max(0, liveBlackTimeMs - dt);
+        liveBlackTimeMs = next;
+        setBlackTimeMs(next);
+        if (next <= 0) handleFlagFall(COLOR_BLACK);
+      }
+    }, 100);
+  }
+
+  function applyIncrement(mover: PlayerColor): void {
+    const tc = TIME_CONTROL_MAP[timeControl()];
+    if (tc.id === 'unlimited' || tc.incrementMs <= 0) return;
+    if (mover === COLOR_WHITE) {
+      const next = liveWhiteTimeMs + tc.incrementMs;
+      liveWhiteTimeMs = next;
+      setWhiteTimeMs(next);
+    } else {
+      const next = liveBlackTimeMs + tc.incrementMs;
+      liveBlackTimeMs = next;
+      setBlackTimeMs(next);
+    }
+  }
 
   function setThemeId(id: string): void {
     const valid = BOARD_THEMES.some((t) => t.id === id) ? id : DEFAULT_THEME_ID;
@@ -423,19 +532,33 @@ function createGameStore() {
     setHintMove(null);
     setLastMove({ from: move.from, to: move.to });
 
+    if (gameMode() !== 'analysis' && ply > 1) {
+      applyIncrement(moverColor);
+    } else if (gameMode() === 'bot_vs_bot') {
+      applyIncrement(moverColor);
+    }
+
+    if (gameMode() === 'pvp' && autoFlipPvp() && statusNow === GameStatus.Playing) {
+      setFlipped(engine.getTurn() === COLOR_BLACK);
+    }
+
     syncFromEngine(true, isCapture);
 
     const targetFile = move.to & 7;
     const isPromotion = move.promo !== 0;
     if (statusNow !== GameStatus.Playing) {
+      stopClockLoop();
       const isDraw =
         statusNow === GameStatus.Stalemate ||
         statusNow === GameStatus.DrawFiftyMove ||
         statusNow === GameStatus.DrawRepetition ||
         statusNow === GameStatus.DrawInsufficient;
       const playerWon =
-        (statusNow === GameStatus.CheckmateWhiteWin && playerColor() === COLOR_WHITE) ||
-        (statusNow === GameStatus.CheckmateBlackWin && playerColor() === COLOR_BLACK);
+        gameMode() === 'play'
+          ? (statusNow === GameStatus.CheckmateWhiteWin && playerColor() === COLOR_WHITE) ||
+            (statusNow === GameStatus.CheckmateBlackWin && playerColor() === COLOR_BLACK)
+          : statusNow === GameStatus.CheckmateWhiteWin ||
+            statusNow === GameStatus.CheckmateBlackWin;
       soundFx.playGameOver(playerWon, isDraw);
       stockfish.stop();
       window.setTimeout(() => {
@@ -456,18 +579,42 @@ function createGameStore() {
     }
   }
 
+  function getActiveBotPresetForTurn(botTurn: PlayerColor): DifficultyPreset {
+    if (gameMode() === 'bot_vs_bot') {
+      const id = botTurn === COLOR_WHITE ? whiteBotDifficulty() : blackBotDifficulty();
+      return DIFFICULTY_PRESETS[id];
+    }
+    return DIFFICULTY_PRESETS[difficulty()];
+  }
+
   async function triggerBotMove(presetOverride?: DifficultyPreset): Promise<void> {
     if (!engine || engine.getGameStatus() !== GameStatus.Playing) return;
+    if (gameMode() === 'bot_vs_bot' && botBattlePaused()) return;
     const token = ++botMoveToken;
     const currentFen = engine.exportFEN();
     const botTurn = engine.getTurn();
-    const preset = presetOverride ?? DIFFICULTY_PRESETS[difficulty()];
+    const basePreset = presetOverride ?? getActiveBotPresetForTurn(botTurn);
+
+    // Clamp bot movetime safely when playing with a real clock
+    let preset = basePreset;
+    if (timeControl() !== 'unlimited') {
+      const remaining = botTurn === COLOR_WHITE ? liveWhiteTimeMs : liveBlackTimeMs;
+      if (remaining > 0 && remaining < 12_000) {
+        const cappedMoveTime = Math.max(75, Math.min(basePreset.movetimeMs, Math.floor(remaining / 14)));
+        preset = { ...basePreset, movetimeMs: cappedMoveTime };
+      }
+    }
 
     setStockfishThinking(true);
     const searchStartedAt = performance.now();
     try {
       const result = await stockfish.searchBestMove(currentFen, botTurn, preset);
-      if (token !== botMoveToken || !result || appState() !== 'playing') {
+      if (
+        token !== botMoveToken ||
+        !result ||
+        appState() !== 'playing' ||
+        (gameMode() === 'bot_vs_bot' && botBattlePaused())
+      ) {
         return;
       }
 
@@ -503,10 +650,22 @@ function createGameStore() {
         recomputeQualities(currentFen);
       }
 
+      // Apply natural viewing pace for Stockfish vs Stockfish (or crisp minimum delay for Play mode)
+      const minDelay =
+        gameMode() === 'bot_vs_bot'
+          ? BOT_PACE_MAP[botPace()].minMoveDelayMs
+          : livePremove !== null
+            ? 0
+            : 200;
       const elapsed = performance.now() - searchStartedAt;
-      if (livePremove === null && elapsed < 200) {
-        await new Promise((r) => window.setTimeout(r, Math.ceil(200 - elapsed)));
-        if (token !== botMoveToken || appState() !== 'playing') {
+      if (elapsed < minDelay) {
+        await new Promise((r) => window.setTimeout(r, Math.ceil(minDelay - elapsed)));
+        if (
+          token !== botMoveToken ||
+          appState() !== 'playing' ||
+          (gameMode() === 'bot_vs_bot' && botBattlePaused()) ||
+          engine.getGameStatus() !== GameStatus.Playing
+        ) {
           return;
         }
       }
@@ -525,7 +684,14 @@ function createGameStore() {
           matBefore,
           preHanging
         );
-        recomputeQualities(played ? engine.exportFEN() : undefined);
+        recomputeQualities(engine.exportFEN());
+
+        if (gameMode() === 'bot_vs_bot') {
+          if (engine.getGameStatus() === GameStatus.Playing && appState() === 'playing' && !botBattlePaused()) {
+            void triggerBotMove();
+          }
+          return;
+        }
 
         // Execute queued premove immediately if legal in the new position
         const queued = livePremove;
@@ -578,6 +744,7 @@ function createGameStore() {
     if (!isViewingLatest()) return false;
     if (gameStatus() !== GameStatus.Playing) return false;
     if (pendingPromotion() !== null) return false;
+    if (gameMode() === 'bot_vs_bot') return false;
     if (gameMode() === 'play' && turn() !== playerColor()) return false;
     return true;
   }
@@ -657,6 +824,14 @@ function createGameStore() {
     gameMode,
     playerColor,
     difficulty,
+    whiteBotDifficulty,
+    blackBotDifficulty,
+    botPace,
+    botBattlePaused,
+    autoFlipPvp,
+    timeControl,
+    whiteTimeMs,
+    blackTimeMs,
     themeId,
     flipped,
     muted,
@@ -687,6 +862,11 @@ function createGameStore() {
     fenError,
     setThemeId,
     setDifficulty,
+    setWhiteBotDifficulty,
+    setBlackBotDifficulty,
+    setBotPace,
+    setAutoFlipPvp,
+    setTimeControl,
     setPlayerColor,
     setGameMode,
     setFenError,
@@ -760,22 +940,77 @@ function createGameStore() {
       return attackMapBuf;
     },
 
-    startSession(mode: GameMode, color: PlayerColor, diff: DifficultyId): void {
+    getDetailedThreatMap(): DetailedThreatMap | null {
+      if (!showThreatMap()) return null;
+      const ver = boardVersion();
+      if (cachedThreatMap && cachedThreatVersion === ver) {
+        return cachedThreatMap;
+      }
+      const boardBytes =
+        viewPly() < history().length && previewEngine ? previewBoardBuf : liveBoardBuf;
+      cachedThreatMap = computeDetailedThreatMap(boardBytes);
+      cachedThreatVersion = ver;
+      return cachedThreatMap;
+    },
+
+    toggleBotBattlePaused(): void {
+      if (gameMode() !== 'bot_vs_bot' || gameStatus() !== GameStatus.Playing) return;
+      const next = !botBattlePaused();
+      setBotBattlePaused(next);
+      if (next) {
+        botMoveToken++;
+        stockfish.stop();
+        setStockfishThinking(false);
+      } else if (appState() === 'playing') {
+        lastClockTickAt = performance.now();
+        void triggerBotMove();
+      }
+    },
+
+    toggleAutoFlipPvp(): void {
+      setAutoFlipPvp((v) => !v);
+    },
+
+    startSession(
+      mode: GameMode,
+      color: PlayerColor,
+      diff: DifficultyId,
+      opts?: {
+        timeControl?: TimeControlId;
+        whiteBotDifficulty?: DifficultyId;
+        blackBotDifficulty?: DifficultyId;
+        botPace?: BotPaceId;
+        autoFlipPvp?: boolean;
+      }
+    ): void {
       soundFx.warmup();
       botMoveToken++;
       hintToken++;
+      stopClockLoop();
       stockfish.newGame();
+
+      const nextTc = opts?.timeControl ?? timeControl();
+      if (opts?.timeControl) setTimeControl(opts.timeControl);
+      if (opts?.whiteBotDifficulty) setWhiteBotDifficulty(opts.whiteBotDifficulty);
+      if (opts?.blackBotDifficulty) setBlackBotDifficulty(opts.blackBotDifficulty);
+      if (opts?.botPace) setBotPace(opts.botPace);
+      if (opts?.autoFlipPvp !== undefined) setAutoFlipPvp(opts.autoFlipPvp);
+
+      const tcPreset = TIME_CONTROL_MAP[nextTc];
+      setClockValues(tcPreset.initialMs, tcPreset.initialMs);
+      setBotBattlePaused(false);
 
       setGameMode(mode);
       setPlayerColor(color);
       setDifficulty(diff);
       setFlipped(mode === 'play' && color === COLOR_BLACK);
       setShowArrows(mode === 'analysis');
-      setAnalysisEnabled(true);
+      setAnalysisEnabled(mode !== 'bot_vs_bot' ? true : analysisEnabled());
 
       if (engine) {
         engine.reset();
       }
+      cachedThreatVersion = -1;
       setHistory([]);
       setViewPly(0);
       setSelectedSq(null);
@@ -789,7 +1024,13 @@ function createGameStore() {
       syncFromEngine(false, false);
       syncBodyState('playing');
 
-      if (mode === 'play' && color === COLOR_BLACK) {
+      if (mode !== 'analysis' && tcPreset.initialMs > 0) {
+        ensureClockLoop();
+      }
+
+      if (mode === 'bot_vs_bot') {
+        void triggerBotMove();
+      } else if (mode === 'play' && color === COLOR_BLACK) {
         void triggerBotMove(DIFFICULTY_PRESETS[diff]);
       } else {
         runAnalysisForPosition(START_FEN, COLOR_WHITE);
@@ -798,6 +1039,7 @@ function createGameStore() {
 
     pauseSession(): void {
       if (appState() === 'playing') {
+        botMoveToken++;
         stockfish.stop();
         setStockfishThinking(false);
         syncBodyState('paused');
@@ -807,11 +1049,15 @@ function createGameStore() {
     resumeSession(): void {
       if (appState() === 'paused') {
         syncBodyState('playing');
+        lastClockTickAt = performance.now();
+        if (timeControl() !== 'unlimited' && gameMode() !== 'analysis') {
+          ensureClockLoop();
+        }
         if (
           engine &&
-          gameMode() === 'play' &&
-          engine.getTurn() !== playerColor() &&
-          engine.getGameStatus() === GameStatus.Playing
+          gameStatus() === GameStatus.Playing &&
+          ((gameMode() === 'play' && engine.getTurn() !== playerColor()) ||
+            (gameMode() === 'bot_vs_bot' && !botBattlePaused()))
         ) {
           void triggerBotMove();
         } else if (analysisEnabled() && engine) {
@@ -826,7 +1072,9 @@ function createGameStore() {
     returnToTitle(): void {
       botMoveToken++;
       hintToken++;
+      stopClockLoop();
       stockfish.stop();
+      setBotBattlePaused(false);
       setPremove(null);
       setStockfishThinking(false);
       syncBodyState('title');
@@ -841,10 +1089,11 @@ function createGameStore() {
         return;
       }
       if (appState() !== 'playing' || !engine) return;
+      lastClockTickAt = performance.now();
       if (
-        gameMode() === 'play' &&
-        engine.getTurn() !== playerColor() &&
-        engine.getGameStatus() === GameStatus.Playing
+        engine.getGameStatus() === GameStatus.Playing &&
+        ((gameMode() === 'play' && engine.getTurn() !== playerColor()) ||
+          (gameMode() === 'bot_vs_bot' && !botBattlePaused()))
       ) {
         void triggerBotMove();
       } else if (
@@ -1112,12 +1361,19 @@ function createGameStore() {
 
     exportPGN(): string {
       const h = liveHistory;
-      const modeLabel = gameMode() === 'play' ? 'Partida contra Stockfish 19' : 'Estudio de análisis';
+      const modeLabel =
+        gameMode() === 'play'
+          ? 'Partida contra Stockfish 19 Lite'
+          : gameMode() === 'pvp'
+            ? 'Persona vs Persona'
+            : gameMode() === 'bot_vs_bot'
+              ? `Stockfish (${DIFFICULTY_PRESETS[whiteBotDifficulty()].label}) vs Stockfish (${DIFFICULTY_PRESETS[blackBotDifficulty()].label})`
+              : 'Estudio de análisis';
       const status = gameStatus();
       const result =
-        status === GameStatus.CheckmateWhiteWin
+        status === GameStatus.CheckmateWhiteWin || status === GameStatus.TimeoutWhiteWin
           ? '1-0'
-          : status === GameStatus.CheckmateBlackWin
+          : status === GameStatus.CheckmateBlackWin || status === GameStatus.TimeoutBlackWin
             ? '0-1'
             : status === GameStatus.Playing
               ? '*'
@@ -1149,6 +1405,7 @@ function createGameStore() {
     },
 
     dispose(): void {
+      stopClockLoop();
       stockfish.dispose();
     },
   };

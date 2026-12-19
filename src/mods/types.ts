@@ -24,13 +24,64 @@ export enum GameStatus {
   DrawFiftyMove = 4,
   DrawRepetition = 5,
   DrawInsufficient = 6,
+  TimeoutWhiteWin = 7,
+  TimeoutBlackWin = 8,
 }
 
 export type PlayerColor = 0 | 1;
-export type GameMode = 'play' | 'analysis';
+export type GameMode = 'play' | 'pvp' | 'bot_vs_bot' | 'analysis';
 export type AppState = 'title' | 'playing' | 'paused' | 'gameover';
 
 export type DifficultyId = 'casual' | 'club' | 'master' | 'grandmaster';
+
+export type TimeControlId =
+  | 'unlimited'
+  | '1+0'
+  | '3+0'
+  | '3+2'
+  | '5+0'
+  | '10+0'
+  | '15+10';
+
+export interface TimeControlPreset {
+  id: TimeControlId;
+  label: string;
+  shortLabel: string;
+  initialMs: number;
+  incrementMs: number;
+}
+
+export const TIME_CONTROLS: TimeControlPreset[] = [
+  { id: 'unlimited', label: 'Sin reloj', shortLabel: '∞', initialMs: 0, incrementMs: 0 },
+  { id: '1+0', label: '1+0 Bala', shortLabel: '1+0', initialMs: 60_000, incrementMs: 0 },
+  { id: '3+0', label: '3+0 Blitz', shortLabel: '3+0', initialMs: 180_000, incrementMs: 0 },
+  { id: '3+2', label: '3+2 Blitz', shortLabel: '3+2', initialMs: 180_000, incrementMs: 2_000 },
+  { id: '5+0', label: '5+0 Blitz', shortLabel: '5+0', initialMs: 300_000, incrementMs: 0 },
+  { id: '10+0', label: '10+0 Rápida', shortLabel: '10+0', initialMs: 600_000, incrementMs: 0 },
+  { id: '15+10', label: '15+10 Clásica', shortLabel: '15+10', initialMs: 900_000, incrementMs: 10_000 },
+];
+
+export const TIME_CONTROL_MAP: Record<TimeControlId, TimeControlPreset> = Object.fromEntries(
+  TIME_CONTROLS.map((tc) => [tc.id, tc])
+) as Record<TimeControlId, TimeControlPreset>;
+
+export type BotPaceId = 'slow' | 'normal' | 'fast';
+
+export interface BotPacePreset {
+  id: BotPaceId;
+  label: string;
+  minMoveDelayMs: number;
+}
+
+export const BOT_PACE_PRESETS: BotPacePreset[] = [
+  { id: 'slow', label: 'Lenta', minMoveDelayMs: 1600 },
+  { id: 'normal', label: 'Normal', minMoveDelayMs: 850 },
+  { id: 'fast', label: 'Rápida', minMoveDelayMs: 300 },
+];
+
+export const BOT_PACE_MAP: Record<BotPaceId, BotPacePreset> = Object.fromEntries(
+  BOT_PACE_PRESETS.map((p) => [p.id, p])
+) as Record<BotPaceId, BotPacePreset>;
 
 export interface DifficultyPreset {
   id: DifficultyId;

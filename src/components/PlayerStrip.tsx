@@ -1,5 +1,6 @@
 import { For, Show, createMemo } from 'solid-js';
 import { gameStore } from '../mods/gameStore';
+import { formatClockMs } from '../mods/threatAnalyzer';
 import {
   COLOR_BLACK,
   COLOR_WHITE,
@@ -19,13 +20,27 @@ export function PlayerStrip(props: { side: 'top' | 'bottom' }) {
   });
 
   const isBot = createMemo(() => {
-    if (gameStore.gameMode() !== 'play') return false;
-    return color() !== gameStore.playerColor();
+    const m = gameStore.gameMode();
+    if (m === 'bot_vs_bot') return true;
+    if (m === 'play') return color() !== gameStore.playerColor();
+    return false;
   });
 
   const displayName = createMemo(() => {
-    if (gameStore.gameMode() === 'analysis') {
+    const m = gameStore.gameMode();
+    if (m === 'analysis') {
       return color() === COLOR_WHITE ? 'Blancas' : 'Negras';
+    }
+    if (m === 'pvp') {
+      return color() === COLOR_WHITE ? 'Jugador 1 (Blancas)' : 'Jugador 2 (Negras)';
+    }
+    if (m === 'bot_vs_bot') {
+      const id =
+        color() === COLOR_WHITE
+          ? gameStore.whiteBotDifficulty()
+          : gameStore.blackBotDifficulty();
+      const preset = DIFFICULTY_PRESETS[id];
+      return `Stockfish · ${preset.label} (${preset.eloLabel})`;
     }
     if (isBot()) {
       const preset = DIFFICULTY_PRESETS[gameStore.difficulty()];
@@ -50,10 +65,25 @@ export function PlayerStrip(props: { side: 'top' | 'bottom' }) {
     () => gameStore.isViewingLatest() && gameStore.turn() === color()
   );
 
+  const showClock = createMemo(
+    () => gameStore.timeControl() !== 'unlimited' && gameStore.gameMode() !== 'analysis'
+  );
+
+  const clockMs = createMemo(() =>
+    color() === COLOR_WHITE ? gameStore.whiteTimeMs() : gameStore.blackTimeMs()
+  );
+
+  const isLowTime = createMemo(() => showClock() && clockMs() < 20_000 && clockMs() > 0);
+
   const statusText = createMemo(() => {
     if (!isActiveTurn()) return '';
     if (gameStore.inCheck()) return 'En jaque';
+    if (gameStore.gameMode() === 'bot_vs_bot' && gameStore.botBattlePaused()) {
+      return 'En pausa';
+    }
     if (isBot() && gameStore.stockfishThinking()) return 'Pensando…';
+    if (gameStore.gameMode() === 'pvp') return 'Turno';
+    if (gameStore.gameMode() === 'bot_vs_bot') return 'Jugando';
     return 'Tu turno';
   });
 
@@ -68,6 +98,16 @@ export function PlayerStrip(props: { side: 'top' | 'bottom' }) {
       return `${styles.playerStrip} ${styles.playerStripActive}`;
     }
     return styles.playerStrip;
+  });
+
+  const clockClass = createMemo(() => {
+    if (isLowTime() && isActiveTurn()) {
+      return `${styles.clockBadge} ${styles.clockBadgeLow}`;
+    }
+    if (isActiveTurn()) {
+      return `${styles.clockBadge} ${styles.clockBadgeActive}`;
+    }
+    return styles.clockBadge;
   });
 
   return (
@@ -96,19 +136,30 @@ export function PlayerStrip(props: { side: 'top' | 'bottom' }) {
         </div>
       </div>
 
-      <Show when={statusText()}>
-        {(text) => (
+      <div class={styles.stripRightCluster}>
+        <Show when={statusText()}>
+          {(text) => (
+            <span
+              class={
+                gameStore.inCheck()
+                  ? `${styles.turnStatusText} ${styles.turnStatusCheck}`
+                  : styles.turnStatusText
+              }
+            >
+              {text()}
+            </span>
+          )}
+        </Show>
+        <Show when={showClock()}>
           <span
-            class={
-              gameStore.inCheck()
-                ? `${styles.turnStatusText} ${styles.turnStatusCheck}`
-                : styles.turnStatusText
-            }
+            class={clockClass()}
+            data-testid={`clock-${props.side}`}
+            aria-label={`Reloj ${color() === COLOR_WHITE ? 'Blancas' : 'Negras'}`}
           >
-            {text()}
+            {formatClockMs(clockMs())}
           </span>
-        )}
-      </Show>
+        </Show>
+      </div>
     </div>
   );
 }

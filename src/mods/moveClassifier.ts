@@ -95,7 +95,7 @@ export function pieceCentipawnValue(pieceCode: number): number {
   return 0;
 }
 
-/** Standard Lichess expected score / win probability in [0, 1] from a side's centipawn/mate perspective */
+/** Standard logistic expected score / win probability in [0, 1] from a side's centipawn/mate perspective */
 export function computeWinProbability(cp: number | null, mate: number | null): number {
   if (mate !== null) {
     return mate > 0 ? 1 : 0;

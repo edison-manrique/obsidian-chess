@@ -203,7 +203,7 @@ test('isTacticalSacrifice identifies minor/major pieces placed on enemy-attacked
 test('WASM classifier, accuracy, bitboard SEE sacrifice, and premove targets work accurately', async () => {
   const engine = await ChessWasmEngine.create();
 
-  // Win probability & Lichess accuracy curve inside WASM
+  // Win probability & logistic accuracy curve inside WASM
   assert.ok(Math.abs(engine.getWinProbabilityPct(0, null) - 50) < 0.05);
   assert.ok(engine.getWinProbabilityPct(300, null) > 74);
   assert.equal(engine.getWinProbabilityPct(null, 2), 100);

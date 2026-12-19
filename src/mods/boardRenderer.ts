@@ -16,6 +16,8 @@ import {
   type PvLine,
 } from './types';
 
+import type { DetailedThreatMap } from './threatAnalyzer';
+
 export interface BoardRenderState {
   board: Uint8Array;
   flipped: boolean;
@@ -34,6 +36,7 @@ export interface BoardRenderState {
   showArrows: boolean;
   hintMove: { from: number; to: number } | null;
   attackMap: Uint8Array | null;
+  detailedThreatMap?: DetailedThreatMap | null;
   showThreatMap: boolean;
   interactive: boolean;
   canPremove: boolean;
@@ -799,20 +802,76 @@ export class ChessBoardRenderer {
       }
     }
 
-    if (this.state.showThreatMap && this.state.attackMap) {
-      for (let sq = 0; sq < 64; sq++) {
-        const flags = this.state.attackMap[sq];
-        if (flags === 0) continue;
-        const { x, y } = this.squareToXY(sq);
-        if (flags === 1) {
-          ctx.fillStyle = 'rgba(79, 156, 249, 0.18)';
-          ctx.fillRect(x, y, sqSize, sqSize);
-        } else if (flags === 2) {
-          ctx.fillStyle = 'rgba(246, 70, 93, 0.2)';
-          ctx.fillRect(x, y, sqSize, sqSize);
-        } else if (flags === 3) {
-          ctx.fillStyle = 'rgba(240, 185, 58, 0.22)';
-          ctx.fillRect(x, y, sqSize, sqSize);
+    if (this.state.showThreatMap) {
+      const detailed = this.state.detailedThreatMap;
+      if (detailed) {
+        for (let sq = 0; sq < 64; sq++) {
+          const info = detailed.squares[sq];
+          if (info.control === 0 && !info.hanging) continue;
+          const { x, y } = this.squareToXY(sq);
+          if (info.control === 1) {
+            // Blancas dominan
+            ctx.fillStyle = 'rgba(56, 145, 240, 0.24)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+          } else if (info.control === 2) {
+            // Negras dominan
+            ctx.fillStyle = 'rgba(214, 56, 62, 0.26)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+          } else if (info.control === 3) {
+            // Casilla en disputa (diagonal subtle stripes + amber)
+            ctx.fillStyle = 'rgba(242, 182, 42, 0.32)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(x, y, sqSize, sqSize);
+            ctx.clip();
+            ctx.strokeStyle = 'rgba(180, 120, 12, 0.22)';
+            ctx.lineWidth = 2;
+            const step = Math.max(8, sqSize * 0.24);
+            for (let d = -sqSize; d < sqSize * 2; d += step) {
+              ctx.beginPath();
+              ctx.moveTo(x + d, y);
+              ctx.lineTo(x + d - sqSize, y + sqSize);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          if (info.hanging) {
+            ctx.strokeStyle = '#DC2626';
+            ctx.lineWidth = Math.max(2.5, sqSize * 0.055);
+            ctx.strokeRect(
+              x + ctx.lineWidth * 0.5,
+              y + ctx.lineWidth * 0.5,
+              sqSize - ctx.lineWidth,
+              sqSize - ctx.lineWidth
+            );
+          } else if (info.outnumbered) {
+            ctx.strokeStyle = '#EA580C';
+            ctx.lineWidth = Math.max(2, sqSize * 0.045);
+            ctx.strokeRect(
+              x + ctx.lineWidth * 0.5,
+              y + ctx.lineWidth * 0.5,
+              sqSize - ctx.lineWidth,
+              sqSize - ctx.lineWidth
+            );
+          }
+        }
+      } else if (this.state.attackMap) {
+        for (let sq = 0; sq < 64; sq++) {
+          const flags = this.state.attackMap[sq];
+          if (flags === 0) continue;
+          const { x, y } = this.squareToXY(sq);
+          if (flags === 1) {
+            ctx.fillStyle = 'rgba(56, 145, 240, 0.24)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+          } else if (flags === 2) {
+            ctx.fillStyle = 'rgba(214, 56, 62, 0.26)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+          } else if (flags === 3) {
+            ctx.fillStyle = 'rgba(242, 182, 42, 0.32)';
+            ctx.fillRect(x, y, sqSize, sqSize);
+          }
         }
       }
     }
@@ -1022,13 +1081,76 @@ export class ChessBoardRenderer {
       }
     }
 
-    // 10b. Checkmate Winner Crown & Loser Fallen-King Badges (iconic modern finish)
+    // 10b. Threat Map Occupied Piece Badges (drawn clearly above pieces)
+    if (this.state.showThreatMap && this.state.detailedThreatMap) {
+      const detailed = this.state.detailedThreatMap;
+      const badgeR = Math.max(8, sqSize * 0.145);
+      for (let sq = 0; sq < 64; sq++) {
+        const piece = this.state.board[sq];
+        if (piece === EMPTY) continue;
+        const info = detailed.squares[sq];
+        if (!info.hanging && !info.outnumbered && info.control !== 3) continue;
+        const { x, y } = this.squareToXY(sq);
+
+        if (info.hanging) {
+          // Crisp crimson "!" danger alert badge on top-left corner of hanging piece
+          const bx = x + badgeR + 2;
+          const by = y + badgeR + 2;
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.4)';
+          ctx.shadowBlur = 4;
+          ctx.beginPath();
+          ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+          ctx.fillStyle = '#DC2626';
+          ctx.fill();
+          ctx.shadowColor = 'transparent';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = Math.max(1.3, badgeR * 0.14);
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `900 ${Math.round(badgeR * 1.3)}px "Inter", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('!', bx, by + 0.5);
+          ctx.restore();
+        } else {
+          // Compact numeric pill showing White vs Black attackers (e.g. "2-1")
+          const label = `${info.whiteAttackers}-${info.blackAttackers}`;
+          const fontPx = Math.max(8, Math.round(sqSize * 0.14));
+          const padX = Math.max(3, Math.round(sqSize * 0.045));
+          ctx.save();
+          ctx.font = `800 ${fontPx}px "JetBrains Mono", "Inter", monospace`;
+          const w = ctx.measureText(label).width + padX * 2;
+          const h = fontPx + 4;
+          const rx = x + 3;
+          const ry = y + 3;
+          ctx.fillStyle = info.outnumbered
+            ? 'rgba(234, 88, 12, 0.94)'
+            : 'rgba(38, 37, 34, 0.88)';
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, w, h, 3);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, rx + w * 0.5, ry + h * 0.5 + 0.5);
+          ctx.restore();
+        }
+      }
+    }
+
+    // 10c. Checkmate Winner Crown & Loser Fallen-King Badges (iconic modern finish)
     if (
       this.state.gameStatus === GameStatus.CheckmateWhiteWin ||
-      this.state.gameStatus === GameStatus.CheckmateBlackWin
+      this.state.gameStatus === GameStatus.CheckmateBlackWin ||
+      this.state.gameStatus === GameStatus.TimeoutWhiteWin ||
+      this.state.gameStatus === GameStatus.TimeoutBlackWin
     ) {
       const winnerColor =
-        this.state.gameStatus === GameStatus.CheckmateWhiteWin ? COLOR_WHITE : COLOR_BLACK;
+        this.state.gameStatus === GameStatus.CheckmateWhiteWin ||
+        this.state.gameStatus === GameStatus.TimeoutWhiteWin
+          ? COLOR_WHITE
+          : COLOR_BLACK;
       const loserColor = winnerColor === COLOR_WHITE ? COLOR_BLACK : COLOR_WHITE;
       const winnerKingSq = this.findKingSquareOnBoard(winnerColor);
       const loserKingSq = this.findKingSquareOnBoard(loserColor);

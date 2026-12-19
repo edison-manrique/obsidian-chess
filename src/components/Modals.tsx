@@ -154,6 +154,12 @@ export function GameOverModal() {
     if (status === GameStatus.CheckmateBlackWin) {
       return { title: 'Ganan las Negras', reason: 'Jaque mate', winner: '0 - 1' };
     }
+    if (status === GameStatus.TimeoutWhiteWin) {
+      return { title: 'Ganan las Blancas', reason: 'Por tiempo', winner: '1 - 0' };
+    }
+    if (status === GameStatus.TimeoutBlackWin) {
+      return { title: 'Ganan las Negras', reason: 'Por tiempo', winner: '0 - 1' };
+    }
     if (status === GameStatus.Stalemate) {
       return { title: 'Tablas', reason: 'Ahogado', winner: '½ - ½' };
     }

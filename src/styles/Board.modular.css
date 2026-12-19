@@ -159,10 +159,49 @@
   flex-shrink: 0;
 }
 
+.stripRightCluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.clockBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 62px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background-color: #1F1E1B;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #9E9A93;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.clockBadgeActive {
+  background-color: #FFFFFF;
+  border-color: #D5D5D0;
+  color: #262522;
+}
+
+.clockBadgeLow {
+  background-color: #CA3431;
+  border-color: #F87171;
+  color: #FFFFFF;
+}
+
 .turnStatusText {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent-brass);
+  color: var(--accent-brass-hover);
   white-space: nowrap;
   flex-shrink: 0;
 }

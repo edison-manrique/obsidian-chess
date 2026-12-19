@@ -3,13 +3,17 @@ import { gameStore } from '../mods/gameStore';
 import { getQualityMeta } from '../mods/moveClassifier';
 import {
   BOARD_THEMES,
+  BOT_PACE_PRESETS,
   COLOR_BLACK,
   COLOR_WHITE,
   DIFFICULTY_LIST,
+  TIME_CONTROLS,
   squareToAlgebraic,
+  type BotPaceId,
   type DifficultyId,
   type MoveQuality,
   type MoveRecord,
+  type TimeControlId,
 } from '../mods/types';
 import styles from '../styles/Panels.modular.css';
 import { BrandMark } from './BrandMark';
@@ -405,9 +409,9 @@ export function AnalysisPanel() {
         </div>
       </Show>
 
-      {/* Modo y nivel de Stockfish */}
+      {/* Modo, nivel, velocidad y reloj */}
       <div class={styles.sectionBlock}>
-        <div class={styles.segmentedRow}>
+        <div class={styles.segmentedGrid4}>
           <button
             type="button"
             class={
@@ -419,7 +423,33 @@ export function AnalysisPanel() {
               gameStore.startSession('play', gameStore.playerColor(), gameStore.difficulty())
             }
           >
-            Contra Stockfish
+            vs Stockfish
+          </button>
+          <button
+            type="button"
+            class={
+              gameStore.gameMode() === 'pvp'
+                ? `${styles.segBtn} ${styles.segBtnActive}`
+                : styles.segBtn
+            }
+            onClick={() =>
+              gameStore.startSession('pvp', COLOR_WHITE, gameStore.difficulty())
+            }
+          >
+            2 Jugadores
+          </button>
+          <button
+            type="button"
+            class={
+              gameStore.gameMode() === 'bot_vs_bot'
+                ? `${styles.segBtn} ${styles.segBtnActive}`
+                : styles.segBtn
+            }
+            onClick={() =>
+              gameStore.startSession('bot_vs_bot', COLOR_WHITE, gameStore.difficulty())
+            }
+          >
+            SF vs SF
           </button>
           <button
             type="button"
@@ -432,12 +462,12 @@ export function AnalysisPanel() {
               gameStore.startSession('analysis', gameStore.playerColor(), gameStore.difficulty())
             }
           >
-            Estudio de análisis
+            Análisis
           </button>
         </div>
 
-        <div class={styles.difficultyRow}>
-          <Show when={gameStore.gameMode() === 'play'}>
+        <Show when={gameStore.gameMode() === 'play'}>
+          <div class={styles.difficultyRow}>
             <select
               class={styles.selectInput}
               aria-label="Nivel de Stockfish"
@@ -454,6 +484,25 @@ export function AnalysisPanel() {
                 )}
               </For>
             </select>
+            <select
+              class={styles.selectClock}
+              aria-label="Control de tiempo"
+              value={gameStore.timeControl()}
+              onChange={(e) =>
+                gameStore.startSession(
+                  'play',
+                  gameStore.playerColor(),
+                  gameStore.difficulty(),
+                  { timeControl: e.currentTarget.value as TimeControlId }
+                )
+              }
+            >
+              <For each={TIME_CONTROLS} keyed={(tc) => tc.id}>
+                {(tc) => <option value={tc().id}>{tc().shortLabel === '∞' ? 'Sin reloj' : tc().label}</option>}
+              </For>
+            </select>
+          </div>
+          <div class={styles.difficultyRow}>
             <button
               type="button"
               data-testid="premove-toggle"
@@ -467,32 +516,204 @@ export function AnalysisPanel() {
             >
               {gameStore.premoveEnabled() ? 'Premove Sí' : 'Premove No'}
             </button>
-          </Show>
+            <button
+              type="button"
+              class={
+                gameStore.analysisEnabled()
+                  ? `${styles.toggleSwitchBtn} ${styles.toggleSwitchBtnActive}`
+                  : styles.toggleSwitchBtn
+              }
+              onClick={() => gameStore.toggleAnalysis()}
+            >
+              {gameStore.analysisEnabled() ? 'Análisis Sí' : 'Análisis No'}
+            </button>
+          </div>
+        </Show>
 
-          <button
-            type="button"
-            class={
-              gameStore.analysisEnabled()
-                ? `${styles.toggleSwitchBtn} ${styles.toggleSwitchBtnActive}`
-                : styles.toggleSwitchBtn
-            }
-            onClick={() => gameStore.toggleAnalysis()}
-          >
-            {gameStore.analysisEnabled() ? 'Análisis Sí' : 'Análisis No'}
-          </button>
-        </div>
+        <Show when={gameStore.gameMode() === 'pvp'}>
+          <div class={styles.difficultyRow}>
+            <select
+              class={styles.selectInput}
+              aria-label="Control de tiempo"
+              value={gameStore.timeControl()}
+              onChange={(e) =>
+                gameStore.startSession('pvp', COLOR_WHITE, gameStore.difficulty(), {
+                  timeControl: e.currentTarget.value as TimeControlId,
+                })
+              }
+            >
+              <For each={TIME_CONTROLS} keyed={(tc) => tc.id}>
+                {(tc) => <option value={tc().id}>{tc().label}</option>}
+              </For>
+            </select>
+            <button
+              type="button"
+              class={
+                gameStore.autoFlipPvp()
+                  ? `${styles.toggleSwitchBtn} ${styles.toggleSwitchBtnActive}`
+                  : styles.toggleSwitchBtn
+              }
+              onClick={() => gameStore.toggleAutoFlipPvp()}
+              title="Girar el tablero automáticamente después de cada jugada"
+            >
+              {gameStore.autoFlipPvp() ? 'Auto-girar Sí' : 'Auto-girar No'}
+            </button>
+            <button
+              type="button"
+              class={
+                gameStore.analysisEnabled()
+                  ? `${styles.toggleSwitchBtn} ${styles.toggleSwitchBtnActive}`
+                  : styles.toggleSwitchBtn
+              }
+              onClick={() => gameStore.toggleAnalysis()}
+            >
+              {gameStore.analysisEnabled() ? 'Análisis Sí' : 'Análisis No'}
+            </button>
+          </div>
+        </Show>
+
+        <Show when={gameStore.gameMode() === 'bot_vs_bot'}>
+          <div class={styles.botBattleControls} data-testid="bot-battle-controls">
+            <div class={styles.difficultyRow}>
+              <select
+                class={styles.selectInput}
+                aria-label="Stockfish Blancas"
+                value={gameStore.whiteBotDifficulty()}
+                onChange={(e) =>
+                  gameStore.setWhiteBotDifficulty(e.currentTarget.value as DifficultyId)
+                }
+              >
+                <For each={DIFFICULTY_LIST} keyed={(p) => p.id}>
+                  {(preset) => (
+                    <option value={preset().id}>B: {preset().label}</option>
+                  )}
+                </For>
+              </select>
+              <select
+                class={styles.selectInput}
+                aria-label="Stockfish Negras"
+                value={gameStore.blackBotDifficulty()}
+                onChange={(e) =>
+                  gameStore.setBlackBotDifficulty(e.currentTarget.value as DifficultyId)
+                }
+              >
+                <For each={DIFFICULTY_LIST} keyed={(p) => p.id}>
+                  {(preset) => (
+                    <option value={preset().id}>N: {preset().label}</option>
+                  )}
+                </For>
+              </select>
+            </div>
+            <div class={styles.difficultyRow}>
+              <select
+                class={styles.selectInput}
+                aria-label="Velocidad del duelo"
+                value={gameStore.botPace()}
+                onChange={(e) =>
+                  gameStore.setBotPace(e.currentTarget.value as BotPaceId)
+                }
+              >
+                <For each={BOT_PACE_PRESETS} keyed={(p) => p.id}>
+                  {(p) => <option value={p().id}>Vel. {p().label}</option>}
+                </For>
+              </select>
+              <select
+                class={styles.selectClock}
+                aria-label="Control de tiempo"
+                value={gameStore.timeControl()}
+                onChange={(e) =>
+                  gameStore.startSession('bot_vs_bot', COLOR_WHITE, gameStore.difficulty(), {
+                    timeControl: e.currentTarget.value as TimeControlId,
+                  })
+                }
+              >
+                <For each={TIME_CONTROLS} keyed={(tc) => tc.id}>
+                  {(tc) => <option value={tc().id}>{tc().shortLabel === '∞' ? 'Sin reloj' : tc().shortLabel}</option>}
+                </For>
+              </select>
+              <button
+                type="button"
+                class={
+                  gameStore.botBattlePaused()
+                    ? `${styles.toggleSwitchBtn} ${styles.toggleSwitchBtnActive}`
+                    : styles.toggleSwitchBtn
+                }
+                data-testid="bot-pause-toggle"
+                onClick={() => gameStore.toggleBotBattlePaused()}
+              >
+                {gameStore.botBattlePaused() ? 'Reanudar' : 'Pausar'}
+              </button>
+            </div>
+          </div>
+        </Show>
+
+        <Show when={gameStore.gameMode() === 'analysis'}>
+          <div class={styles.difficultyRow}>
+            <button
+              type="button"
+              class={
+                gameStore.analysisEnabled()
+                  ? `${styles.toggleSwitchBtn} ${styles.toggleSwitchBtnActive}`
+                  : styles.toggleSwitchBtn
+              }
+              onClick={() => gameStore.toggleAnalysis()}
+            >
+              {gameStore.analysisEnabled() ? 'Análisis Sí' : 'Análisis No'}
+            </button>
+          </div>
+        </Show>
       </div>
+
+      {/* Leyenda clara del Mapa de Amenazas */}
+      <Show when={gameStore.showThreatMap()}>
+        <div class={styles.threatLegendCard} data-testid="threat-legend">
+          <div class={styles.threatLegendHeader}>
+            <span class={styles.sectionLabel}>Mapa de amenazas</span>
+            <span class={styles.engineMeta}>
+              {(() => {
+                const map = gameStore.getDetailedThreatMap();
+                const total = map ? map.hangingCountWhite + map.hangingCountBlack : 0;
+                return total === 0 ? 'Sin piezas colgadas' : `${total} en peligro`;
+              })()}
+            </span>
+          </div>
+          <div class={styles.threatLegendGrid}>
+            <span class={styles.threatLegendItem}>
+              <span class={styles.legendSwatchWhite} aria-hidden="true" />
+              Blancas dominan
+            </span>
+            <span class={styles.threatLegendItem}>
+              <span class={styles.legendSwatchBlack} aria-hidden="true" />
+              Negras dominan
+            </span>
+            <span class={styles.threatLegendItem}>
+              <span class={styles.legendSwatchContested} aria-hidden="true" />
+              En disputa (B-N)
+            </span>
+            <span class={styles.threatLegendItem}>
+              <span class={styles.legendDangerDot} aria-hidden="true">!</span>
+              Indefensa / atacada
+            </span>
+          </div>
+        </div>
+      </Show>
 
       {/* Líneas en vivo MultiPV */}
       <div class={styles.sectionBlock}>
         <div class={styles.sectionHeader}>
           <span class={styles.sectionLabel}>Stockfish 19 Lite</span>
           <span class={styles.engineMeta} data-testid="engine-telemetry">
-            {gameStore.evalSnapshot().depth > 0
-              ? `Prof. ${gameStore.evalSnapshot().depth}`
-              : gameStore.analysisEnabled()
-                ? 'Evaluando…'
-                : 'En pausa'}
+            {gameStore.gameMode() === 'bot_vs_bot'
+              ? gameStore.botBattlePaused()
+                ? 'Duelo en pausa'
+                : gameStore.stockfishThinking()
+                  ? 'Calculando jugada…'
+                  : 'En vivo'
+              : gameStore.evalSnapshot().depth > 0
+                ? `Prof. ${gameStore.evalSnapshot().depth}`
+                : gameStore.analysisEnabled()
+                  ? 'Evaluando…'
+                  : 'En pausa'}
           </span>
         </div>
 
@@ -500,9 +721,11 @@ export function AnalysisPanel() {
           when={gameStore.analysisEnabled() && gameStore.evalSnapshot().lines.length > 0}
           fallback={
             <div class={styles.pvEmpty}>
-              {gameStore.analysisEnabled()
-                ? 'Calculando las mejores variantes…'
-                : 'Activa el análisis para inspeccionar variantes en vivo.'}
+              {gameStore.gameMode() === 'bot_vs_bot'
+                ? 'Stockfish 19 Lite jugando ambos bandos en vivo.'
+                : gameStore.analysisEnabled()
+                  ? 'Calculando las mejores variantes…'
+                  : 'Activa el análisis para inspeccionar variantes en vivo.'}
             </div>
           }
         >
