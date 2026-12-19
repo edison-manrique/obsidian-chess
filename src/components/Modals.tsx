@@ -181,11 +181,14 @@ export function GameOverModal() {
 
   const qualityCounts = createMemo(() => {
     const h = gameStore.history();
+    const filterToPlayer = gameStore.gameMode() === 'play';
+    const myColor = gameStore.playerColor();
     let brillantes = 0;
     let geniales = 0;
     let errorsOnly = 0;
     let blunders = 0;
     for (const m of h) {
+      if (filterToPlayer && m.color !== myColor) continue;
       if (m.quality === 'brillante') brillantes++;
       else if (m.quality === 'genial') geniales++;
       else if (m.quality === 'error') errorsOnly++;
@@ -214,7 +217,8 @@ export function GameOverModal() {
         <div class={styles.modalCard}>
           <h2 class={styles.modalTitle}>{summary().title}</h2>
           <p class={styles.modalSubtitle}>
-            Finalizada por {summary().reason} · {fullMoves()} jugadas.
+            Finalizada por {summary().reason} · {fullMoves()} jugadas
+            {gameStore.gameMode() === 'play' ? ' · Resumen de tus jugadas.' : '.'}
           </p>
 
           <Show when={gameStore.reviewProgress().active}>

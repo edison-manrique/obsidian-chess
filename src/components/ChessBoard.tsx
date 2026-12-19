@@ -1,6 +1,7 @@
 import { createEffect, onCleanup } from 'solid-js';
 import { ChessBoardRenderer, type BoardRenderState } from '../mods/boardRenderer';
 import { gameStore } from '../mods/gameStore';
+import { GameStatus } from '../mods/types';
 import styles from '../styles/Board.modular.css';
 
 export function ChessBoard() {
@@ -35,7 +36,7 @@ export function ChessBoard() {
       lastMove: gameStore.lastMove(),
       lastMoveQuality: gameStore.getActiveLastMoveQuality(),
       checkSq: gameStore.kingCheckSq(),
-      gameStatus: gameStore.gameStatus(),
+      gameStatus: gameStore.isViewingLatest() ? gameStore.gameStatus() : GameStatus.Playing,
       themeId: gameStore.themeId(),
       pvLines: showArrows && evalSnap ? evalSnap.lines : [],
       showArrows,

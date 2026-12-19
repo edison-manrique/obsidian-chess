@@ -184,7 +184,10 @@ export function AnalysisPanel() {
       error: 0,
       grave: 0,
     };
+    const filterToPlayer = gameStore.gameMode() === 'play';
+    const myColor = gameStore.playerColor();
     for (const mv of gameStore.history()) {
+      if (filterToPlayer && mv.color !== myColor) continue;
       const q = mv.quality;
       if (q && q !== 'buena') {
         counts[q]++;
@@ -870,7 +873,18 @@ export function AnalysisPanel() {
         </div>
 
         <Show when={qualitySummaryItems().length > 0}>
-          <div class={styles.qualityCountersRow} data-testid="quality-counters">
+          <div
+            class={styles.qualityCountersRow}
+            data-testid="quality-counters"
+            title={
+              gameStore.gameMode() === 'play'
+                ? 'Resumen de tus jugadas'
+                : 'Resumen de jugadas de la partida'
+            }
+          >
+            <Show when={gameStore.gameMode() === 'play'}>
+              <span class={styles.engineMeta}>Tú:</span>
+            </Show>
             <For each={qualitySummaryItems()} keyed={(item) => item.id}>
               {(item) => (
                 <span class={styles.qualityCounterItem}>

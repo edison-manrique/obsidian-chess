@@ -1510,6 +1510,14 @@ function createGameStore() {
 
       if (analysisEnabled() && appState() === 'playing') {
         runAnalysisForPosition(targetFen, targetTurn);
+      } else if (appState() === 'gameover' && gameOverDismissed()) {
+        const cached = evalCache.get(targetFen);
+        if (cached) {
+          setEvalSnapshot({ ...cached, searching: false });
+        }
+        if (analysisEnabled() && !reviewProgress().active && (!cached || !verifiedFens.has(targetFen))) {
+          runAnalysisForPosition(targetFen, targetTurn);
+        }
       }
     },
 
