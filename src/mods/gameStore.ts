@@ -33,8 +33,22 @@ import {
 } from './types';
 import { ChessWasmEngine } from './wasmEngine';
 
-const THEME_STORAGE_KEY = 'jaque_chess_theme';
-const PREMOVE_STORAGE_KEY = 'jaque_chess_premove';
+const THEME_STORAGE_KEY = 'ajedrez_chess_theme';
+const PREMOVE_STORAGE_KEY = 'ajedrez_chess_premove';
+
+const REVIEW_PRESET: DifficultyPreset = {
+  id: 'master',
+  label: 'Revisión',
+  eloLabel: 'Análisis',
+  skillLevel: 20,
+  elo: 3190,
+  limitStrength: false,
+  depth: 8,
+  movetimeMs: 140,
+  multiPv: 2,
+  maxCpSpread: 0,
+  blunderRate: 0,
+};
 
 function loadSavedThemeId(): string {
   if (typeof window === 'undefined') return DEFAULT_THEME_ID;
@@ -221,11 +235,112 @@ function createGameStore() {
     capacity: 0,
   });
   const [fenError, setFenError] = createSignal<string>('');
+  const [hoveredSq, setHoveredSq] = createSignal<number | null>(null);
+  const [gameOverDismissed, setGameOverDismissed] = createSignal<boolean>(false);
+  const [reviewProgress, setReviewProgress] = createSignal<{
+    active: boolean;
+    done: number;
+    total: number;
+  }>({ active: false, done: 0, total: 0 });
 
   let botMoveToken = 0;
   let hintToken = 0;
+  let reviewToken = 0;
   let cachedThreatVersion = -1;
   let cachedThreatMap: DetailedThreatMap | null = null;
+
+  function cancelPostGameReview(): void {
+    reviewToken++;
+    setReviewProgress({ active: false, done: 0, total: 0 });
+  }
+
+  async function runPostGameReview(): Promise<void> {
+    const h = liveHistory;
+    if (h.length === 0) return;
+
+    const token = ++reviewToken;
+    // Collect unique non-terminal positions that still lack a decent cached evaluation
+    const pendingTasks: Array<{ fen: string; turn: PlayerColor }> = [];
+    const seen = new Set<string>();
+    const lastIdx = h.length - 1;
+    const statusNow = gameStatus();
+    const isTerminalLast = statusNow !== GameStatus.Playing;
+
+    for (let i = 0; i < h.length; i++) {
+      const rec = h[i];
+      if (!seen.has(rec.fenBefore)) {
+        seen.add(rec.fenBefore);
+        const existing = evalCache.get(rec.fenBefore);
+        if (!existing || existing.depth < 7 || existing.lines.length === 0) {
+          pendingTasks.push({ fen: rec.fenBefore, turn: rec.color });
+        }
+      }
+      const afterIsTerminal = isTerminalLast && i === lastIdx;
+      if (!afterIsTerminal && !seen.has(rec.fen)) {
+        seen.add(rec.fen);
+        const existing = evalCache.get(rec.fen);
+        if (!existing || existing.depth < 7) {
+          const nextTurn: PlayerColor = rec.color === COLOR_WHITE ? COLOR_BLACK : COLOR_WHITE;
+          pendingTasks.push({ fen: rec.fen, turn: nextTurn });
+        }
+      }
+    }
+
+    if (pendingTasks.length === 0) {
+      recomputeQualities();
+      setReviewProgress({ active: false, done: 0, total: 0 });
+      return;
+    }
+
+    setReviewProgress({ active: true, done: 0, total: pendingTasks.length });
+    for (let i = 0; i < pendingTasks.length; i++) {
+      if (token !== reviewToken) return;
+      const task = pendingTasks[i];
+      try {
+        const res = await stockfish.searchBestMove(task.fen, task.turn, REVIEW_PRESET);
+        if (token !== reviewToken) return;
+        if (res && (res.whiteCp !== null || res.whiteMate !== null)) {
+          const lines =
+            res.lines && res.lines.length > 0
+              ? res.lines
+              : [
+                  {
+                    multipv: 1,
+                    depth: res.searchDepth,
+                    seldepth: res.searchDepth,
+                    scoreCp: res.whiteCp,
+                    scoreMate: res.whiteMate,
+                    nodes: 0,
+                    nps: 0,
+                    pvUci: [res.engineBestMove],
+                    pvSan: [res.engineBestMove],
+                  },
+                ];
+          cacheEval(task.fen, {
+            fen: task.fen,
+            turn: task.turn,
+            depth: Math.max(7, res.searchDepth),
+            nodes: 0,
+            nps: 0,
+            whiteCp: res.whiteCp,
+            whiteMate: res.whiteMate,
+            lines,
+            searching: false,
+          });
+          recomputeQualities(task.fen);
+        }
+      } catch (err) {
+        console.warn('Post-game review position failed:', task.fen, err);
+      }
+      if (token !== reviewToken) return;
+      setReviewProgress({ active: true, done: i + 1, total: pendingTasks.length });
+    }
+
+    if (token === reviewToken) {
+      recomputeQualities();
+      setReviewProgress({ active: false, done: pendingTasks.length, total: pendingTasks.length });
+    }
+  }
 
   function setClockValues(w: number, b: number): void {
     liveWhiteTimeMs = w;
@@ -249,6 +364,7 @@ function createGameStore() {
     setStockfishThinking(false);
     setPremove(null);
     setPendingPromotion(null);
+    setGameOverDismissed(false);
     setGameStatus(
       loser === COLOR_WHITE ? GameStatus.TimeoutBlackWin : GameStatus.TimeoutWhiteWin
     );
@@ -258,6 +374,7 @@ function createGameStore() {
     window.setTimeout(() => {
       if (appState() === 'playing') {
         syncBodyState('gameover');
+        void runPostGameReview();
       }
     }, 350);
   }
@@ -520,11 +637,38 @@ function createGameStore() {
       isSacrifice: sacrifice,
       materialBefore,
       materialAfter,
-      evalCp: null,
+      evalCp:
+        statusNow === GameStatus.CheckmateWhiteWin
+          ? 1500
+          : statusNow === GameStatus.CheckmateBlackWin
+            ? -1500
+            : statusNow !== GameStatus.Playing
+              ? 0
+              : null,
       evalMate: null,
       quality: null,
       accuracy: null,
     };
+
+    if (statusNow !== GameStatus.Playing) {
+      const terminalWhiteCp =
+        statusNow === GameStatus.CheckmateWhiteWin
+          ? 1500
+          : statusNow === GameStatus.CheckmateBlackWin
+            ? -1500
+            : 0;
+      cacheEval(newFen, {
+        fen: newFen,
+        turn: engine.getTurn(),
+        depth: 12,
+        nodes: 0,
+        nps: 0,
+        whiteCp: terminalWhiteCp,
+        whiteMate: null,
+        lines: [],
+        searching: false,
+      });
+    }
 
     setHistory([...prevHistory, record]);
     setViewPly(ply);
@@ -548,6 +692,8 @@ function createGameStore() {
     const isPromotion = move.promo !== 0;
     if (statusNow !== GameStatus.Playing) {
       stopClockLoop();
+      setGameOverDismissed(false);
+      recomputeQualities(newFen);
       const isDraw =
         statusNow === GameStatus.Stalemate ||
         statusNow === GameStatus.DrawFiftyMove ||
@@ -564,6 +710,7 @@ function createGameStore() {
       window.setTimeout(() => {
         if (appState() === 'playing') {
           syncBodyState('gameover');
+          void runPostGameReview();
         }
       }, 650);
     } else if (isCheckNow) {
@@ -618,10 +765,10 @@ function createGameStore() {
         return;
       }
 
-      // Only seed preliminary eval when the bot searched deeply enough and record Stockfish's true best line
+      // Seed eval when bot searches deeply enough, so live quality updates immediately during play
       if (
         !evalCache.has(currentFen) &&
-        result.searchDepth >= 8 &&
+        result.searchDepth >= 5 &&
         (result.whiteCp !== null || result.whiteMate !== null)
       ) {
         cacheEval(currentFen, {
@@ -632,19 +779,24 @@ function createGameStore() {
           nps: 0,
           whiteCp: result.whiteCp,
           whiteMate: result.whiteMate,
-          lines: [
-            {
-              multipv: 1,
-              depth: result.searchDepth,
-              seldepth: result.searchDepth,
-              scoreCp: result.whiteCp,
-              scoreMate: result.whiteMate,
-              nodes: 0,
-              nps: 0,
-              pvUci: [result.engineBestMove],
-              pvSan: [result.engineBestMove],
-            },
-          ],
+          lines:
+            result.lines && result.lines.length > 0 && result.searchDepth >= 7
+              ? result.lines
+              : result.searchDepth >= 8
+                ? [
+                    {
+                      multipv: 1,
+                      depth: result.searchDepth,
+                      seldepth: result.searchDepth,
+                      scoreCp: result.whiteCp,
+                      scoreMate: result.whiteMate,
+                      nodes: 0,
+                      nps: 0,
+                      pvUci: [result.engineBestMove],
+                      pvSan: [result.engineBestMove],
+                    },
+                  ]
+                : [],
           searching: false,
         });
         recomputeQualities(currentFen);
@@ -860,6 +1012,17 @@ function createGameStore() {
     engineReady,
     arenaBytes,
     fenError,
+    hoveredSq,
+    setHoveredSq,
+    gameOverDismissed,
+    reviewProgress,
+    runPostGameReview,
+    dismissGameOverModal(): void {
+      setGameOverDismissed(true);
+    },
+    reopenGameOverModal(): void {
+      setGameOverDismissed(false);
+    },
     setThemeId,
     setDifficulty,
     setWhiteBotDifficulty,
@@ -986,6 +1149,8 @@ function createGameStore() {
       soundFx.warmup();
       botMoveToken++;
       hintToken++;
+      cancelPostGameReview();
+      setGameOverDismissed(false);
       stopClockLoop();
       stockfish.newGame();
 
@@ -1072,6 +1237,8 @@ function createGameStore() {
     returnToTitle(): void {
       botMoveToken++;
       hintToken++;
+      cancelPostGameReview();
+      setGameOverDismissed(false);
       stopClockLoop();
       stockfish.stop();
       setBotBattlePaused(false);
@@ -1251,6 +1418,8 @@ function createGameStore() {
 
     undoLastMove(): void {
       if (!engine || liveHistory.length === 0) return;
+      cancelPostGameReview();
+      setGameOverDismissed(false);
       if (appState() === 'gameover') {
         syncBodyState('playing');
       }
@@ -1340,6 +1509,8 @@ function createGameStore() {
 
       botMoveToken++;
       hintToken++;
+      cancelPostGameReview();
+      setGameOverDismissed(false);
       stockfish.stop();
       setStockfishThinking(false);
       setFenError('');
@@ -1381,7 +1552,7 @@ function createGameStore() {
 
       const headers = [
         `[Event "${modeLabel}"]`,
-        `[Site "Jaque"]`,
+        `[Site "Ajedrez"]`,
         `[Result "${result}"]`,
       ];
       if (h.length > 0 && h[0].fenBefore !== START_FEN) {

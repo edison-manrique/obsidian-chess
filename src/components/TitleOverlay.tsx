@@ -51,12 +51,12 @@ export function TitleOverlay() {
 
   return (
     <Show when={gameStore.appState() === 'title'}>
-      <div class={styles.titleOverlay} role="dialog" aria-label="Iniciar Jaque">
+      <div class={styles.titleOverlay} role="dialog" aria-label="Iniciar Ajedrez">
         <div class={styles.titleHeroCard}>
           <div class={styles.brandLockup}>
             <BrandMark size={54} />
             <div>
-              <h1 class={styles.brandTitle}>Jaque</h1>
+              <h1 class={styles.brandTitle}>Ajedrez</h1>
               <div class={styles.brandSub}>Stockfish 19 Lite · Piezas Neo y madera real</div>
             </div>
           </div>

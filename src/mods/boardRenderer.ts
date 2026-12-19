@@ -47,6 +47,7 @@ export interface BoardInteractionCallbacks {
   onAttemptMove: (from: number, to: number) => void;
   onSetPremove: (from: number, to: number) => void;
   onClearPremove: () => void;
+  onHoverSquare?: (sq: number | null) => void;
   getLegalMovesFrom: (fromSq: number) => LegalMove[];
   getPremoveTargetsFrom: (fromSq: number) => number[];
 }
@@ -103,6 +104,7 @@ export class ChessBoardRenderer {
   private drag: DragState | null = null;
   private lastDraggedMove: { from: number; to: number } | null = null;
   private hoverSq: number | null = null;
+  private threatHoverSq: number | null = null;
   private sparks = new Float32Array(MAX_SPARKS * SPARK_STRIDE);
   private sparkCursor = 0;
   private boardLayer: HTMLCanvasElement | null = null;
@@ -252,6 +254,11 @@ export class ChessBoardRenderer {
     }
     const prevBoard = prev.board;
     const prevLast = prev.lastMove;
+    if (prev.showThreatMap && !next.showThreatMap && this.threatHoverSq !== null) {
+      this.threatHoverSq = null;
+      this.callbacks.onHoverSquare?.(null);
+    }
+
     this.state = {
       ...next,
       board: ChessBoardRenderer.boardsEqual(prevBoard, next.board) ? prevBoard : next.board.slice(),
@@ -592,6 +599,16 @@ export class ChessBoardRenderer {
       return;
     }
 
+    if (this.state.showThreatMap) {
+      const hit = this.clientToSquare(ev.clientX, ev.clientY);
+      const nextThreatHover = hit ? hit.sq : null;
+      if (nextThreatHover !== this.threatHoverSq) {
+        this.threatHoverSq = nextThreatHover;
+        this.callbacks.onHoverSquare?.(nextThreatHover);
+        this.requestFrame();
+      }
+    }
+
     if (
       this.state.selectedSq !== null &&
       (this.state.interactive || this.state.canPremove)
@@ -650,18 +667,33 @@ export class ChessBoardRenderer {
     } catch {
       // ignore
     }
-    if (!this.drag && this.hoverSq === null) return;
+    if (!this.drag && this.hoverSq === null && this.threatHoverSq === null) return;
     this.drag = null;
     this.hoverSq = null;
+    if (this.threatHoverSq !== null) {
+      this.threatHoverSq = null;
+      this.callbacks.onHoverSquare?.(null);
+    }
     this.requestFrame();
   };
 
   private handlePointerLeave = (): void => {
+    let shouldRedraw = false;
     if (this.hoverSq !== null) {
       this.hoverSq = null;
       if (this.state.selectedSq !== null || this.drag?.active) {
-        this.requestFrame();
+        shouldRedraw = true;
       }
+    }
+    if (this.threatHoverSq !== null) {
+      this.threatHoverSq = null;
+      this.callbacks.onHoverSquare?.(null);
+      if (this.state.showThreatMap) {
+        shouldRedraw = true;
+      }
+    }
+    if (shouldRedraw) {
+      this.requestFrame();
     }
   };
 
@@ -873,6 +905,22 @@ export class ChessBoardRenderer {
             ctx.fillRect(x, y, sqSize, sqSize);
           }
         }
+      }
+
+      if (this.threatHoverSq !== null) {
+        const { x, y } = this.squareToXY(this.threatHoverSq);
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.fillRect(x, y, sqSize, sqSize);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = Math.max(2, sqSize * 0.042);
+        ctx.strokeRect(
+          x + ctx.lineWidth * 0.5,
+          y + ctx.lineWidth * 0.5,
+          sqSize - ctx.lineWidth,
+          sqSize - ctx.lineWidth
+        );
+        ctx.restore();
       }
     }
 
@@ -1114,26 +1162,54 @@ export class ChessBoardRenderer {
           ctx.fillText('!', bx, by + 0.5);
           ctx.restore();
         } else {
-          // Compact numeric pill showing White vs Black attackers (e.g. "2-1")
-          const label = `${info.whiteAttackers}-${info.blackAttackers}`;
+          // Split-color pill: Blue left (Blancas) | Red right (Negras)
+          const wLabel = String(info.whiteAttackers);
+          const bLabel = String(info.blackAttackers);
           const fontPx = Math.max(8, Math.round(sqSize * 0.14));
-          const padX = Math.max(3, Math.round(sqSize * 0.045));
+          const padX = Math.max(3.5, Math.round(sqSize * 0.05));
           ctx.save();
           ctx.font = `800 ${fontPx}px "JetBrains Mono", "Inter", monospace`;
-          const w = ctx.measureText(label).width + padX * 2;
-          const h = fontPx + 4;
-          const rx = x + 3;
-          const ry = y + 3;
-          ctx.fillStyle = info.outnumbered
-            ? 'rgba(234, 88, 12, 0.94)'
-            : 'rgba(38, 37, 34, 0.88)';
+          const wText = ctx.measureText(wLabel).width;
+          const bText = ctx.measureText(bLabel).width;
+          const leftW = Math.ceil(wText + padX * 1.5);
+          const rightW = Math.ceil(bText + padX * 1.5);
+          const totalW = leftW + rightW;
+          const h = fontPx + 5;
+          const rx = x + 2.5;
+          const ry = y + 2.5;
+          const rad = 3.5;
+
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+          ctx.shadowBlur = 3;
           ctx.beginPath();
-          ctx.roundRect(rx, ry, w, h, 3);
+          ctx.roundRect(rx, ry, totalW, h, rad);
+          ctx.fillStyle = '#1E1D1B';
           ctx.fill();
+          ctx.shadowColor = 'transparent';
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, totalW, h, rad);
+          ctx.clip();
+          ctx.fillStyle = '#2563EB';
+          ctx.fillRect(rx, ry, leftW, h);
+          ctx.fillStyle = '#DC2626';
+          ctx.fillRect(rx + leftW, ry, rightW, h);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.fillRect(rx + leftW - 0.5, ry, 1, h);
+          ctx.restore();
+
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, totalW, h, rad);
+          ctx.strokeStyle = info.outnumbered ? '#FBBF24' : 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = info.outnumbered ? 1.5 : 1;
+          ctx.stroke();
+
           ctx.fillStyle = '#FFFFFF';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(label, rx + w * 0.5, ry + h * 0.5 + 0.5);
+          ctx.fillText(wLabel, rx + leftW * 0.5, ry + h * 0.5 + 0.5);
+          ctx.fillText(bLabel, rx + leftW + rightW * 0.5, ry + h * 0.5 + 0.5);
           ctx.restore();
         }
       }

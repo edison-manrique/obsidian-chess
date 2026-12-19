@@ -57,7 +57,9 @@ export default function App() {
         return;
       }
 
-      if (state !== 'playing') return;
+      if (state !== 'playing' && !(state === 'gameover' && gameStore.gameOverDismissed())) {
+        return;
+      }
 
       if (ev.key === 'ArrowLeft') {
         ev.preventDefault();

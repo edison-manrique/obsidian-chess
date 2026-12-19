@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { computeDetailedThreatMap, formatClockMs } from '../src/mods/threatAnalyzer';
+import { computeDetailedThreatMap, formatClockMs, pieceNameEs } from '../src/mods/threatAnalyzer';
 import {
   BLACK_BIT,
   EMPTY,
+  PIECE_BISHOP,
   PIECE_KING,
   PIECE_KNIGHT,
   PIECE_PAWN,
@@ -87,6 +88,52 @@ test('computeDetailedThreatMap flags outnumbered piece accurately', () => {
   assert.equal(e5.blackAttackers, 1);
   assert.equal(e5.hanging, false);
   assert.equal(e5.outnumbered, true);
+});
+
+test('computeDetailedThreatMap reports exact source pieces for contested b5 (4-1)', () => {
+  // Position matching screenshot 2: White defends b5 with Pa4, Pc4, Tb1, Cc3; Black attacks with Pa6
+  const board = makeBoard([
+    ['g1', PIECE_KING],
+    ['e8', BLACK_BIT | PIECE_KING],
+    ['d1', PIECE_QUEEN],
+    ['b1', PIECE_ROOK],
+    ['f1', PIECE_ROOK],
+    ['e3', PIECE_BISHOP],
+    ['f3', PIECE_BISHOP],
+    ['c3', PIECE_KNIGHT],
+    ['a4', PIECE_PAWN],
+    ['b5', PIECE_PAWN],
+    ['c4', PIECE_PAWN],
+    ['d3', PIECE_PAWN],
+    ['e4', PIECE_PAWN],
+    ['f2', PIECE_PAWN],
+    ['g2', PIECE_PAWN],
+    ['h2', PIECE_PAWN],
+    ['d8', BLACK_BIT | PIECE_QUEEN],
+    ['a7', BLACK_BIT | PIECE_ROOK],
+    ['h8', BLACK_BIT | PIECE_ROOK],
+    ['b7', BLACK_BIT | PIECE_BISHOP],
+    ['d6', BLACK_BIT | PIECE_BISHOP],
+    ['a5', BLACK_BIT | PIECE_KNIGHT],
+    ['a6', BLACK_BIT | PIECE_PAWN],
+    ['b6', BLACK_BIT | PIECE_PAWN],
+    ['c5', BLACK_BIT | PIECE_PAWN],
+    ['d7', BLACK_BIT | PIECE_PAWN],
+    ['e6', BLACK_BIT | PIECE_PAWN],
+    ['f7', BLACK_BIT | PIECE_PAWN],
+    ['g7', BLACK_BIT | PIECE_PAWN],
+    ['h7', BLACK_BIT | PIECE_PAWN],
+  ]);
+
+  const map = computeDetailedThreatMap(board);
+  const b5 = map.squares[algebraicToSquare('b5')];
+  assert.equal(b5.whiteAttackers, 4);
+  assert.equal(b5.blackAttackers, 1);
+  assert.deepEqual(b5.whiteSources.sort(), ['Cc3', 'Pa4', 'Pc4', 'Tb1']);
+  assert.deepEqual(b5.blackSources, ['Pa6']);
+  assert.equal(pieceNameEs(board[algebraicToSquare('b5')]), 'Peón blanco');
+  assert.equal(pieceNameEs(board[algebraicToSquare('a6')]), 'Peón negro');
+  assert.equal(pieceNameEs(EMPTY), 'Casilla vacía');
 });
 
 test('formatClockMs formats minutes, seconds, tenths under 10s, and clamps negatives', () => {

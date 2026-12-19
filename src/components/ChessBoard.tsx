@@ -70,6 +70,7 @@ export function ChessBoard() {
           getLegalMovesFrom: (fromSq) =>
             gameStore.legalMoves().filter((m) => m.from === fromSq),
           getPremoveTargetsFrom: (fromSq) => gameStore.getPremoveTargets(fromSq),
+          onHoverSquare: (sq) => gameStore.setHoveredSq(sq),
         });
       } else {
         renderer.updateState(state, flags.animate, flags.capture);
@@ -91,6 +92,7 @@ export function ChessBoard() {
         class={styles.boardCanvas}
         data-testid="chess-canvas"
         aria-label="Tablero de ajedrez interactivo"
+        onPointerLeave={() => gameStore.setHoveredSq(null)}
       />
     </div>
   );

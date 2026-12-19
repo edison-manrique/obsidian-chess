@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { gameStore } from '../mods/gameStore';
 import { getQualityMeta } from '../mods/moveClassifier';
+import { pieceNameEs } from '../mods/threatAnalyzer';
 import {
   BOARD_THEMES,
   BOT_PACE_PRESETS,
@@ -151,6 +152,28 @@ export function AnalysisPanel() {
     return gameStore.history()[ply - 1] ?? null;
   });
 
+  const hoveredThreatDetail = createMemo(() => {
+    if (!gameStore.showThreatMap()) return null;
+    const sq = gameStore.hoveredSq();
+    if (sq === null || sq < 0 || sq > 63) return null;
+    // Track boardVersion so stepping moves refreshes the piece breakdown live
+    void gameStore.boardVersion();
+    const map = gameStore.getDetailedThreatMap();
+    if (!map) return null;
+    const board = gameStore.getActiveBoardBytes();
+    const info = map.squares[sq];
+    const pieceCode = board[sq];
+    return {
+      alg: squareToAlgebraic(sq),
+      pieceLabel: pieceNameEs(pieceCode),
+      whiteCount: info.whiteAttackers,
+      blackCount: info.blackAttackers,
+      whiteSources: info.whiteSources,
+      blackSources: info.blackSources,
+      hanging: info.hanging,
+    };
+  });
+
   const qualitySummaryItems = createMemo(() => {
     const counts = {
       brillante: 0,
@@ -266,7 +289,7 @@ export function AnalysisPanel() {
       <div class={styles.dockHeader}>
         <div class={styles.dockTitleWrap}>
           <BrandMark size={24} />
-          <h2 class={styles.dockTitle}>Jaque</h2>
+          <h2 class={styles.dockTitle}>Ajedrez</h2>
         </div>
         <div class={styles.dockHeaderActions}>
           <button
@@ -688,13 +711,48 @@ export function AnalysisPanel() {
             </span>
             <span class={styles.threatLegendItem}>
               <span class={styles.legendSwatchContested} aria-hidden="true" />
-              En disputa (B-N)
+              <span class={styles.legendMiniSplit} aria-hidden="true">
+                <span class={styles.legendMiniBlue}>B</span>
+                <span class={styles.legendMiniRed}>N</span>
+              </span>
+              En disputa
             </span>
             <span class={styles.threatLegendItem}>
               <span class={styles.legendDangerDot} aria-hidden="true">!</span>
               Indefensa / atacada
             </span>
           </div>
+          <Show
+            when={hoveredThreatDetail()}
+            fallback={
+              <div class={styles.threatHoverHint}>
+                Pasa el cursor por una casilla para ver qué piezas atacan.
+              </div>
+            }
+          >
+            {(detail) => (
+              <div class={styles.threatHoverDetail} data-testid="threat-hover-detail">
+                <div class={styles.threatHoverTitleRow}>
+                  <span class={styles.threatHoverSq}>
+                    {detail().alg} · {detail().pieceLabel}
+                  </span>
+                  <Show when={detail().hanging}>
+                    <span class={styles.threatHoverDanger}>En peligro</span>
+                  </Show>
+                </div>
+                <div class={styles.threatHoverSources}>
+                  <span class={styles.threatSrcWhite}>
+                    B ({detail().whiteCount}):{' '}
+                    {detail().whiteSources.length > 0 ? detail().whiteSources.join(', ') : 'ninguna'}
+                  </span>
+                  <span class={styles.threatSrcBlack}>
+                    N ({detail().blackCount}):{' '}
+                    {detail().blackSources.length > 0 ? detail().blackSources.join(', ') : 'ninguna'}
+                  </span>
+                </div>
+              </div>
+            )}
+          </Show>
         </div>
       </Show>
 
@@ -775,9 +833,29 @@ export function AnalysisPanel() {
         <div class={styles.sectionHeader}>
           <span class={styles.sectionLabel}>Jugadas</span>
           <div class={styles.sectionMetaGroup}>
-            <span class={styles.engineMeta}>
-              {gameStore.history().length} {gameStore.history().length === 1 ? 'jugada' : 'jugadas'}
-            </span>
+            <Show when={gameStore.appState() === 'gameover' && gameStore.gameOverDismissed()}>
+              <button
+                type="button"
+                class={styles.miniHeaderBtn}
+                onClick={() => gameStore.reopenGameOverModal()}
+                data-testid="reopen-summary-btn"
+                title="Ver resumen de la partida"
+              >
+                Resumen
+              </button>
+            </Show>
+            <Show
+              when={gameStore.reviewProgress().active}
+              fallback={
+                <span class={styles.engineMeta}>
+                  {gameStore.history().length} {gameStore.history().length === 1 ? 'jugada' : 'jugadas'}
+                </span>
+              }
+            >
+              <span class={styles.engineMeta}>
+                Analizando {gameStore.reviewProgress().done}/{gameStore.reviewProgress().total}
+              </span>
+            </Show>
             <button
               type="button"
               class={styles.miniHeaderBtn}

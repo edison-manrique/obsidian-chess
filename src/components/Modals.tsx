@@ -192,14 +192,37 @@ export function GameOverModal() {
     return { brillantes, geniales, errores };
   });
 
+  const reviewPct = createMemo(() => {
+    const p = gameStore.reviewProgress();
+    if (p.total <= 0) return 0;
+    return Math.min(100, Math.round((p.done / p.total) * 100));
+  });
+
   return (
-    <Show when={gameStore.appState() === 'gameover'}>
+    <Show when={gameStore.appState() === 'gameover' && !gameStore.gameOverDismissed()}>
       <div class={styles.modalBackdrop} role="dialog" aria-label="Fin de la partida">
         <div class={styles.modalCard}>
           <h2 class={styles.modalTitle}>{summary().title}</h2>
           <p class={styles.modalSubtitle}>
             Finalizada por {summary().reason} · {fullMoves()} jugadas.
           </p>
+
+          <Show when={gameStore.reviewProgress().active}>
+            <div class={styles.reviewProgressBox} data-testid="review-progress">
+              <div class={styles.reviewProgressHeader}>
+                <span>Analizando partida con Stockfish…</span>
+                <span class={styles.reviewProgressCount}>
+                  {gameStore.reviewProgress().done}/{gameStore.reviewProgress().total}
+                </span>
+              </div>
+              <div class={styles.reviewProgressTrack}>
+                <div
+                  class={styles.reviewProgressFill}
+                  style={{ width: `${reviewPct()}%` }}
+                />
+              </div>
+            </div>
+          </Show>
 
           <div class={styles.statGrid}>
             <div class={styles.statTile}>
@@ -208,13 +231,13 @@ export function GameOverModal() {
             </div>
             <div class={styles.statTile}>
               <span class={styles.statLabel}>Prec. Blancas</span>
-              <span class={styles.statValue}>
+              <span class={styles.statValue} data-testid="white-accuracy">
                 {accuracySummary().white !== null ? `${accuracySummary().white}%` : '—'}
               </span>
             </div>
             <div class={styles.statTile}>
               <span class={styles.statLabel}>Prec. Negras</span>
-              <span class={styles.statValue}>
+              <span class={styles.statValue} data-testid="black-accuracy">
                 {accuracySummary().black !== null ? `${accuracySummary().black}%` : '—'}
               </span>
             </div>
@@ -255,6 +278,14 @@ export function GameOverModal() {
               }
             >
               Jugar de nuevo
+            </button>
+            <button
+              type="button"
+              class={styles.secondaryBtn}
+              data-testid="review-game-btn"
+              onClick={() => gameStore.dismissGameOverModal()}
+            >
+              Revisar partida
             </button>
             <div class={styles.modalRowActions}>
               <button

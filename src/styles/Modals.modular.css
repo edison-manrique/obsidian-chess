@@ -196,6 +196,45 @@
   color: #CA3431;
 }
 
+.reviewProgressBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-canvas);
+  border: 1px solid rgba(129, 182, 76, 0.35);
+}
+
+.reviewProgressHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.reviewProgressCount {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-brass-hover);
+}
+
+.reviewProgressTrack {
+  height: 5px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.reviewProgressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5A8730, #81B64C);
+  transition: width 160ms ease;
+}
+
 .modalActions {
   display: flex;
   flex-direction: column;

@@ -92,6 +92,7 @@ export interface BestMoveResult {
   ponder: string | null;
   whiteCp: number | null;
   whiteMate: number | null;
+  lines?: PvLine[];
 }
 
 export function parseUciEloRange(line: string): { min: number; max: number } | null {
@@ -465,7 +466,9 @@ export class StockfishClient {
         if (!parsed) {
           resolve(null);
         } else {
-          const allLines = Array.from(this.activeLines.values());
+          const allLines = Array.from(this.activeLines.values()).sort(
+            (a, b) => a.multipv - b.multipv
+          );
           const chosen =
             preset && allLines.length > 0
               ? pickMoveForDifficulty(allLines, parsed.bestmove, this.activeTurn, preset)
@@ -479,6 +482,7 @@ export class StockfishClient {
             ponder: chosenMove === parsed.bestmove ? parsed.ponder : null,
             whiteCp: topLine?.scoreCp ?? null,
             whiteMate: topLine?.scoreMate ?? null,
+            lines: allLines,
           });
         }
       } else if (this.activeMode === 'analyze') {

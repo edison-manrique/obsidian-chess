@@ -294,6 +294,84 @@
   flex-shrink: 0;
 }
 
+.legendMiniSplit {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 900;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.legendMiniBlue {
+  background-color: #2563EB;
+  color: #FFFFFF;
+  padding: 2px 3px;
+}
+
+.legendMiniRed {
+  background-color: #DC2626;
+  color: #FFFFFF;
+  padding: 2px 3px;
+}
+
+.threatHoverHint {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.threatHoverDetail {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.threatHoverTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.threatHoverSq {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.threatHoverDanger {
+  font-size: 10px;
+  font-weight: 700;
+  color: #f87171;
+}
+
+.threatHoverSources {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.threatSrcWhite {
+  color: #93c5fd;
+}
+
+.threatSrcBlack {
+  color: #fca5a5;
+}
+
 .toggleSwitchBtn {
   height: 32px;
   padding: 0 9px;
