@@ -1,36 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <defs>
-    <linearGradient id="wq-body" x1="18%" y1="10%" x2="86%" y2="92%">
-      <stop offset="0%" stop-color="#FFFDF7"/>
-      <stop offset="48%" stop-color="#EFE2C6"/>
-      <stop offset="100%" stop-color="#C6AD7F"/>
-    </linearGradient>
-    <linearGradient id="wq-base" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#C9B082"/>
-      <stop offset="32%" stop-color="#FBF3DF"/>
-      <stop offset="68%" stop-color="#E7D6B4"/>
-      <stop offset="100%" stop-color="#B99E6E"/>
-    </linearGradient>
-  </defs>
-  <!-- Base plinth -->
-  <path d="M20 90 L80 90 C81.5 90 82.5 88.8 82 87.3 L78.5 79.5 L21.5 79.5 L18 87.3 C17.5 88.8 18.5 90 20 90 Z" fill="url(#wq-base)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Waist & skirt -->
-  <path d="M25.5 79.5 C27 72 30.5 67 34.5 63 L65.5 63 C69.5 67 73 72 74.5 79.5 Z" fill="url(#wq-body)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Five-point royal crown -->
-  <path d="M28 63 L15 31.5 L34.5 47.5 L33 23.5 L45 45 L50 18.5 L55 45 L67 23.5 L65.5 47.5 L85 31.5 L72 63 Z" fill="url(#wq-body)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Clean modern Neo White Queen -->
+  <path d="M27 72 L13.5 34.5 L33.5 52 L31.5 25 L45.5 49 L50 20.5 L54.5 49 L68.5 25 L66.5 52 L86.5 34.5 L73 72 L77.5 78.5 C79.8 81.5 78.8 88.5 73.5 88.5 L26.5 88.5 C21.2 88.5 20.2 81.5 22.5 78.5 Z" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- Soft right shading -->
+  <path d="M62 72 L71 72 L83.5 38.5 L66.5 52.8 L67.8 29 L55.5 51 L51.8 24.5 L53.5 64 C56.2 69 57.5 74.5 56 86.3 L72.2 86.3 C75.8 86.3 77 81.6 75 79 Z" fill="#D5D5D0" opacity="0.72"/>
   <!-- Crown pearls -->
-  <circle cx="14.5" cy="27.5" r="4.6" fill="url(#wq-base)" stroke="#1E1812" stroke-width="2.2"/>
-  <circle cx="32.5" cy="19.5" r="4.6" fill="url(#wq-base)" stroke="#1E1812" stroke-width="2.2"/>
-  <circle cx="50" cy="14.5" r="5" fill="url(#wq-base)" stroke="#1E1812" stroke-width="2.2"/>
-  <circle cx="67.5" cy="19.5" r="4.6" fill="url(#wq-base)" stroke="#1E1812" stroke-width="2.2"/>
-  <circle cx="85.5" cy="27.5" r="4.6" fill="url(#wq-base)" stroke="#1E1812" stroke-width="2.2"/>
-  <!-- Sculpted collar band -->
-  <path d="M29 63 C29 59.5 38 57.5 50 57.5 C62 57.5 71 59.5 71 63 C71 66.2 62 68 50 68 C38 68 29 66.2 29 63 Z" fill="url(#wq-base)" stroke="#1E1812" stroke-width="2.4" stroke-linejoin="round"/>
-  <!-- Subtle jewel band & highlights -->
-  <circle cx="39" cy="63" r="1.7" fill="#B68B2E"/>
-  <circle cx="50" cy="62.5" r="2.1" fill="#B68B2E"/>
-  <circle cx="61" cy="63" r="1.7" fill="#B68B2E"/>
-  <path d="M35 74.5 L65 74.5" fill="none" stroke="#1E1812" stroke-width="1.5" stroke-linecap="round" opacity="0.24"/>
-  <path d="M24.5 84.5 L75.5 84.5" fill="none" stroke="#1E1812" stroke-width="1.6" stroke-linecap="round" opacity="0.32"/>
-  <path d="M21.5 38 L31.5 57.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+  <circle cx="13" cy="29.5" r="5.2" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.2"/>
+  <circle cx="31.2" cy="20.5" r="5.2" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.2"/>
+  <circle cx="50" cy="15.5" r="5.6" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.2"/>
+  <circle cx="68.8" cy="20.5" r="5.2" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.2"/>
+  <circle cx="87" cy="29.5" r="5.2" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.2"/>
+  <!-- Collar band -->
+  <path d="M27.2 71.5 C34 68.5 66 68.5 72.8 71.5" fill="none" stroke="#3A3835" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M25.5 81.2 L74.5 81.2" fill="none" stroke="#C5C4BE" stroke-width="2.2" stroke-linecap="round"/>
 </svg>

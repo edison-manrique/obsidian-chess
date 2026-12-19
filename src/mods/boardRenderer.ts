@@ -4,7 +4,10 @@ import {
   algebraicToSquare,
   BLACK_BIT,
   BOARD_THEMES,
+  COLOR_BLACK,
+  COLOR_WHITE,
   EMPTY,
+  GameStatus,
   PIECE_KING,
   type BoardTheme,
   type LegalMove,
@@ -25,6 +28,7 @@ export interface BoardRenderState {
   lastMove: { from: number; to: number } | null;
   lastMoveQuality: MoveQuality;
   checkSq: number | null;
+  gameStatus: GameStatus;
   themeId: string;
   pvLines: PvLine[];
   showArrows: boolean;
@@ -205,6 +209,7 @@ export class ChessBoardRenderer {
       prev.premoveTargetsFromSelected.length !== next.premoveTargetsFromSelected.length ||
       prev.lastMoveQuality !== next.lastMoveQuality ||
       prev.checkSq !== next.checkSq ||
+      prev.gameStatus !== next.gameStatus ||
       prev.themeId !== next.themeId ||
       prev.showArrows !== next.showArrows ||
       prev.showThreatMap !== next.showThreatMap ||
@@ -303,7 +308,16 @@ export class ChessBoardRenderer {
 
         if (capturedBurst) {
           this.impactRing = { sq: to, startTime: now, durationMs: 320 };
-          this.spawnCaptureBurst(to);
+          this.spawnCaptureBurst(to, 14);
+        }
+
+        // Celebratory burst when checkmate lands
+        if (
+          next.gameStatus === GameStatus.CheckmateWhiteWin ||
+          next.gameStatus === GameStatus.CheckmateBlackWin
+        ) {
+          this.impactRing = { sq: to, startTime: now, durationMs: 520 };
+          this.spawnCaptureBurst(to, 26);
         }
       }
     }
@@ -311,25 +325,24 @@ export class ChessBoardRenderer {
     this.requestFrame();
   }
 
-  private spawnCaptureBurst(sq: number): void {
+  private spawnCaptureBurst(sq: number, count: number = 14): void {
     const sqSize = this.cssSize / 8;
     const { x, y } = this.squareToXY(sq);
     const cx = x + sqSize * 0.5;
     const cy = y + sqSize * 0.5;
-    const count = 14;
 
     for (let i = 0; i < count; i++) {
       const idx = this.sparkCursor * SPARK_STRIDE;
       this.sparkCursor = (this.sparkCursor + 1) % MAX_SPARKS;
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
-      const speed = 45 + Math.random() * 85;
+      const speed = 45 + Math.random() * 98;
       this.sparks[idx + 0] = cx;
       this.sparks[idx + 1] = cy;
       this.sparks[idx + 2] = Math.cos(angle) * speed;
       this.sparks[idx + 3] = Math.sin(angle) * speed;
       this.sparks[idx + 4] = 0;
-      this.sparks[idx + 5] = 0.34;
-      this.sparks[idx + 6] = 1.6 + Math.random() * 1.8;
+      this.sparks[idx + 5] = 0.36 + (count > 14 ? 0.16 : 0);
+      this.sparks[idx + 6] = 2 + Math.random() * 2.2;
       this.sparks[idx + 7] = 1;
     }
   }
@@ -674,36 +687,15 @@ export class ChessBoardRenderer {
           const file = flipped ? 7 - col : col;
           const rank = flipped ? row : 7 - row;
           const isLight = ((file + rank) & 1) === 1;
-          const sx = col * sqSize;
-          const sy = row * sqSize;
           lctx.fillStyle = isLight ? theme.lightSquare : theme.darkSquare;
-          lctx.fillRect(sx, sy, sqSize, sqSize);
-
-          // Subtle bevel shading per square (cached once into offscreen layer = 0 per-frame cost)
-          lctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)';
-          lctx.fillRect(sx, sy, sqSize, 1);
-          lctx.fillRect(sx, sy, 1, sqSize);
-          lctx.fillStyle = isLight ? 'rgba(0, 0, 0, 0.045)' : 'rgba(0, 0, 0, 0.14)';
-          lctx.fillRect(sx, sy + sqSize - 1, sqSize, 1);
-          lctx.fillRect(sx + sqSize - 1, sy, 1, sqSize);
+          lctx.fillRect(col * sqSize, row * sqSize, sqSize, sqSize);
         }
       }
 
-      // Soft directional satin studio lighting across the whole board surface
-      const sheen = lctx.createLinearGradient(0, 0, size, size);
-      sheen.addColorStop(0, 'rgba(255, 248, 224, 0.07)');
-      sheen.addColorStop(0.48, 'rgba(255, 255, 255, 0)');
-      sheen.addColorStop(1, 'rgba(5, 7, 12, 0.09)');
-      lctx.fillStyle = sheen;
-      lctx.fillRect(0, 0, size, size);
-
-      // Subtle recessed inner brass hairline frame
-      lctx.strokeStyle = 'rgba(217, 177, 76, 0.22)';
-      lctx.lineWidth = 1;
-      lctx.strokeRect(0.5, 0.5, size - 1, size - 1);
-
-      const fontPx = Math.max(10, Math.round(sqSize * 0.155));
-      lctx.font = `700 ${fontPx}px "JetBrains Mono", ui-monospace, monospace`;
+      const fontPx = Math.max(8, Math.round(sqSize * 0.155));
+      const padX = sqSize < 52 ? 2.5 : 4;
+      const padY = sqSize < 52 ? 2 : 3;
+      lctx.font = `700 ${fontPx}px "Inter", "Plus Jakarta Sans", sans-serif`;
       lctx.textBaseline = 'top';
       lctx.textAlign = 'left';
 
@@ -712,8 +704,7 @@ export class ChessBoardRenderer {
         const file = flipped ? 7 : 0;
         const isLight = ((file + rank) & 1) === 1;
         lctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
-        lctx.globalAlpha = 0.82;
-        lctx.fillText(String(rank + 1), 4.5, row * sqSize + 3.5);
+        lctx.fillText(String(rank + 1), padX, row * sqSize + padY);
       }
 
       lctx.textBaseline = 'bottom';
@@ -723,10 +714,8 @@ export class ChessBoardRenderer {
         const rank = flipped ? 7 : 0;
         const isLight = ((file + rank) & 1) === 1;
         lctx.fillStyle = isLight ? theme.coordLight : theme.coordDark;
-        lctx.globalAlpha = 0.82;
-        lctx.fillText(String.fromCharCode(97 + file), (col + 1) * sqSize - 4.5, size - 3);
+        lctx.fillText(String.fromCharCode(97 + file), (col + 1) * sqSize - padX, size - padY + 0.5);
       }
-      lctx.globalAlpha = 1;
 
       lctx.restore();
     }
@@ -777,12 +766,12 @@ export class ChessBoardRenderer {
     if (this.state.selectedSq !== null) {
       const { x, y } = this.squareToXY(this.state.selectedSq);
       ctx.fillStyle = this.state.canPremove
-        ? 'rgba(229, 64, 94, 0.42)'
-        : 'rgba(240, 185, 11, 0.5)';
+        ? 'rgba(229, 64, 94, 0.44)'
+        : 'rgba(245, 246, 130, 0.56)';
       ctx.fillRect(x, y, sqSize, sqSize);
       ctx.strokeStyle = this.state.canPremove
         ? 'rgba(246, 70, 93, 0.95)'
-        : 'rgba(240, 185, 11, 0.95)';
+        : 'rgba(129, 182, 76, 0.92)';
       ctx.lineWidth = 2;
       ctx.strokeRect(x + 1, y + 1, sqSize - 2, sqSize - 2);
     }
@@ -800,13 +789,13 @@ export class ChessBoardRenderer {
         const { x, y } = this.squareToXY(sq);
         ctx.fillStyle = isPremoveTarget
           ? 'rgba(229, 64, 94, 0.28)'
-          : 'rgba(240, 185, 11, 0.24)';
+          : 'rgba(255, 255, 255, 0.16)';
         ctx.fillRect(x, y, sqSize, sqSize);
         ctx.strokeStyle = isPremoveTarget
           ? 'rgba(246, 70, 93, 0.95)'
-          : 'rgba(240, 185, 11, 0.95)';
-        ctx.lineWidth = 2.4;
-        ctx.strokeRect(x + 1.2, y + 1.2, sqSize - 2.4, sqSize - 2.4);
+          : 'rgba(255, 255, 255, 0.72)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 1.5, y + 1.5, sqSize - 3, sqSize - 3);
       }
     }
 
@@ -822,7 +811,7 @@ export class ChessBoardRenderer {
           ctx.fillStyle = 'rgba(246, 70, 93, 0.2)';
           ctx.fillRect(x, y, sqSize, sqSize);
         } else if (flags === 3) {
-          ctx.fillStyle = 'rgba(240, 185, 11, 0.2)';
+          ctx.fillStyle = 'rgba(240, 185, 58, 0.22)';
           ctx.fillRect(x, y, sqSize, sqSize);
         }
       }
@@ -861,15 +850,15 @@ export class ChessBoardRenderer {
         if (isOccupied) {
           ctx.arc(cx, cy, sqSize * 0.43, 0, Math.PI * 2);
           ctx.strokeStyle = isHovered
-            ? 'rgba(240, 185, 11, 0.85)'
-            : 'rgba(11, 14, 17, 0.36)';
-          ctx.lineWidth = Math.max(3, sqSize * 0.08);
+            ? 'rgba(129, 182, 76, 0.88)'
+            : 'rgba(0, 0, 0, 0.16)';
+          ctx.lineWidth = Math.max(3.5, sqSize * 0.085);
           ctx.stroke();
         } else {
-          ctx.arc(cx, cy, isHovered ? sqSize * 0.19 : sqSize * 0.14, 0, Math.PI * 2);
+          ctx.arc(cx, cy, isHovered ? sqSize * 0.2 : sqSize * 0.155, 0, Math.PI * 2);
           ctx.fillStyle = isHovered
-            ? 'rgba(240, 185, 11, 0.72)'
-            : 'rgba(11, 14, 17, 0.28)';
+            ? 'rgba(129, 182, 76, 0.72)'
+            : 'rgba(0, 0, 0, 0.15)';
           ctx.fill();
         }
       }
@@ -987,8 +976,8 @@ export class ChessBoardRenderer {
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, sqSize * (0.2 + 0.32 * t), 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(240, 185, 11, ${((1 - t) * 0.65).toFixed(2)})`;
-      ctx.lineWidth = Math.max(1.5, sqSize * 0.045 * (1 - t));
+      ctx.strokeStyle = `rgba(129, 182, 76, ${((1 - t) * 0.72).toFixed(2)})`;
+      ctx.lineWidth = Math.max(2, sqSize * 0.05 * (1 - t));
       ctx.stroke();
       ctx.restore();
     }
@@ -1005,9 +994,9 @@ export class ChessBoardRenderer {
 
         const color =
           i === 0
-            ? 'rgba(34, 197, 94, 0.56)'
-            : 'rgba(240, 185, 11, 0.38)';
-        this.drawArrow(fromSq, toSq, sqSize, color, i === 0 ? 0.88 : 0.72);
+            ? 'rgba(129, 182, 76, 0.78)'
+            : 'rgba(79, 156, 249, 0.48)';
+        this.drawArrow(fromSq, toSq, sqSize, color, i === 0 ? 0.9 : 0.74);
       }
     }
 
@@ -1016,29 +1005,53 @@ export class ChessBoardRenderer {
         this.state.hintMove.from,
         this.state.hintMove.to,
         sqSize,
-        'rgba(240, 185, 11, 0.9)',
+        'rgba(240, 185, 58, 0.92)',
         1.0
       );
     }
 
-    // 10. Destination-square Vector Move Quality Medal (Brillante !!, Genial !, etc.)
+    // 10. Destination-square Vector Move Quality Medal
     if (!this.slideAnim && this.state.lastMove && this.state.lastMoveQuality) {
       const meta = getQualityMeta(this.state.lastMoveQuality);
-      if (meta && meta.id !== 'buena' && meta.id !== 'excelente') {
+      if (meta && meta.id !== 'buena') {
         const { x, y } = this.squareToXY(this.state.lastMove.to);
-        const r = Math.max(9, sqSize * 0.17);
-        const bx = x + sqSize - r * 0.72;
-        const by = y + r * 0.72;
+        const r = Math.max(9.5, sqSize * 0.175);
+        const bx = x + sqSize - r * 0.65;
+        const by = y + r * 0.65;
         this.drawQualityMedal(bx, by, r, meta.id, meta.color, meta.textColor, meta.symbol);
       }
     }
 
-    // 11. Capture Sparks
+    // 10b. Checkmate Winner Crown & Loser Fallen-King Badges (iconic modern finish)
+    if (
+      this.state.gameStatus === GameStatus.CheckmateWhiteWin ||
+      this.state.gameStatus === GameStatus.CheckmateBlackWin
+    ) {
+      const winnerColor =
+        this.state.gameStatus === GameStatus.CheckmateWhiteWin ? COLOR_WHITE : COLOR_BLACK;
+      const loserColor = winnerColor === COLOR_WHITE ? COLOR_BLACK : COLOR_WHITE;
+      const winnerKingSq = this.findKingSquareOnBoard(winnerColor);
+      const loserKingSq = this.findKingSquareOnBoard(loserColor);
+      const badgeR = Math.max(11, sqSize * 0.195);
+
+      if (winnerKingSq >= 0) {
+        const { x, y } = this.squareToXY(winnerKingSq);
+        this.drawOutcomeBadge(x + sqSize - badgeR * 0.62, y + badgeR * 0.62, badgeR, true);
+      }
+      if (loserKingSq >= 0) {
+        const { x, y } = this.squareToXY(loserKingSq);
+        this.drawOutcomeBadge(x + sqSize - badgeR * 0.62, y + badgeR * 0.62, badgeR, false);
+      }
+    }
+
+    // 11. Modern Capture & Mate Burst Sparks
     for (let i = 0; i < MAX_SPARKS; i++) {
       const idx = i * SPARK_STRIDE;
       if (this.sparks[idx + 7] <= 0) continue;
       const lifeRatio = 1 - this.sparks[idx + 4] / this.sparks[idx + 5];
-      ctx.fillStyle = `rgba(240, 185, 11, ${(lifeRatio * 0.85).toFixed(2)})`;
+      const palette = ['#81B64C', '#F5F682', '#FFFFFF', '#26C2A3'];
+      ctx.fillStyle = palette[i % palette.length];
+      ctx.globalAlpha = Math.max(0, lifeRatio * 0.92);
       ctx.beginPath();
       ctx.arc(
         this.sparks[idx + 0],
@@ -1049,6 +1062,7 @@ export class ChessBoardRenderer {
       );
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
 
     // 12. Actively Dragged Piece (topmost)
     if (this.drag?.active) {
@@ -1073,6 +1087,62 @@ export class ChessBoardRenderer {
     ctx.restore();
   }
 
+  private findKingSquareOnBoard(color: PlayerColor): number {
+    const target = color === COLOR_BLACK ? BLACK_BIT | PIECE_KING : PIECE_KING;
+    for (let sq = 0; sq < 64; sq++) {
+      if (this.state.board[sq] === target) return sq;
+    }
+    return -1;
+  }
+
+  private drawOutcomeBadge(bx: number, by: number, r: number, isWinner: boolean): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fillStyle = isWinner ? '#81B64C' : '#CA3431';
+    ctx.fill();
+
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = Math.max(1.8, r * 0.14);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    if (isWinner) {
+      // Crisp 3-point victory crown
+      ctx.beginPath();
+      ctx.moveTo(bx - r * 0.44, by + r * 0.34);
+      ctx.lineTo(bx - r * 0.48, by - r * 0.14);
+      ctx.lineTo(bx - r * 0.18, by + r * 0.06);
+      ctx.lineTo(bx, by - r * 0.38);
+      ctx.lineTo(bx + r * 0.18, by + r * 0.06);
+      ctx.lineTo(bx + r * 0.48, by - r * 0.14);
+      ctx.lineTo(bx + r * 0.44, by + r * 0.34);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Crisp tilted checkmate / fallen-king cross-out emblem
+      ctx.translate(bx, by);
+      ctx.rotate(-0.35);
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.42, -r * 0.14, r * 0.84, r * 0.28, r * 0.12);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(-r * 0.48, 0, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.02, -r * 0.38, r * 0.2, r * 0.76, r * 0.08);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
   private drawQualityMedal(
     bx: number,
     by: number,
@@ -1084,7 +1154,7 @@ export class ChessBoardRenderer {
   ): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.38)';
     ctx.shadowBlur = 5;
     ctx.shadowOffsetY = 1.5;
 
@@ -1094,25 +1164,18 @@ export class ChessBoardRenderer {
     ctx.fill();
 
     ctx.shadowColor = 'transparent';
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = '#0E1117';
-    ctx.stroke();
-
-    // Inner specular ring
-    ctx.beginPath();
-    ctx.arc(bx, by, r * 0.82, Math.PI * 1.08, Math.PI * 1.92);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = Math.max(1.5, r * 0.13);
+    ctx.strokeStyle = '#FFFFFF';
     ctx.stroke();
 
     if (quality === 'mejor') {
-      // Crisp 4-point star
+      // Crisp 5-point tournament star
       ctx.fillStyle = fg;
       const outer = r * 0.56;
       const inner = r * 0.24;
       ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const ang = (i * Math.PI) / 4 - Math.PI / 2;
+      for (let i = 0; i < 10; i++) {
+        const ang = (i * Math.PI) / 5 - Math.PI / 2;
         const rad = i % 2 === 0 ? outer : inner;
         const px = bx + Math.cos(ang) * rad;
         const py = by + Math.sin(ang) * rad;
@@ -1121,8 +1184,18 @@ export class ChessBoardRenderer {
       }
       ctx.closePath();
       ctx.fill();
+    } else if (quality === 'excelente') {
+      // Crisp thumbs-up / checkmark symbol
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = Math.max(2, r * 0.22);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx - r * 0.36, by + r * 0.02);
+      ctx.lineTo(bx - r * 0.08, by + r * 0.3);
+      ctx.lineTo(bx + r * 0.38, by - r * 0.26);
+      ctx.stroke();
     } else if (quality === 'brillante') {
-      // Crisp twin exclamation marks
       ctx.fillStyle = fg;
       const bw = Math.max(1.8, r * 0.2);
       const bh = r * 0.56;
@@ -1145,7 +1218,7 @@ export class ChessBoardRenderer {
       ctx.fill();
     } else {
       ctx.fillStyle = fg;
-      ctx.font = `800 ${Math.round(r * 1.06)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.font = `800 ${Math.round(r * 1.08)}px "Inter", "Plus Jakarta Sans", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(fallbackSymbol, bx, by + 0.5);
@@ -1176,21 +1249,21 @@ export class ChessBoardRenderer {
 
     const ux = dx / len;
     const uy = dy / len;
-    const headLen = sqSize * 0.3 * weightScale;
-    const headWidth = sqSize * 0.22 * weightScale;
-    const shaftWidth = sqSize * 0.1 * weightScale;
+    const headLen = sqSize * 0.34 * weightScale;
+    const headWidth = sqSize * 0.25 * weightScale;
+    const shaftWidth = sqSize * 0.145 * weightScale;
 
-    const startX = x1 + ux * (sqSize * 0.16);
-    const startY = y1 + uy * (sqSize * 0.16);
-    const tipX = x2 - ux * (sqSize * 0.08);
-    const tipY = y2 - uy * (sqSize * 0.08);
+    const startX = x1 + ux * (sqSize * 0.22);
+    const startY = y1 + uy * (sqSize * 0.22);
+    const tipX = x2 - ux * (sqSize * 0.06);
+    const tipY = y2 - uy * (sqSize * 0.06);
     const baseX = tipX - ux * headLen;
     const baseY = tipY - uy * headLen;
     const halfShaft = shaftWidth * 0.5;
     const px = -uy;
     const py = ux;
 
-    // Single seamless polygon so translucent arrows have zero internal overlap seam
+    // Clean flat single-polygon broadcast arrow with zero overlap seam
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -1202,10 +1275,6 @@ export class ChessBoardRenderer {
     ctx.lineTo(baseX - px * halfShaft, baseY - py * halfShaft);
     ctx.lineTo(startX - px * halfShaft, startY - py * halfShaft);
     ctx.closePath();
-
-    ctx.strokeStyle = 'rgba(10, 12, 16, 0.36)';
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
 
     ctx.fillStyle = color;
     ctx.fill();

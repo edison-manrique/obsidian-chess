@@ -28,8 +28,8 @@ import {
 } from './types';
 import { ChessWasmEngine } from './wasmEngine';
 
-const THEME_STORAGE_KEY = 'obsidian_chess_theme';
-const PREMOVE_STORAGE_KEY = 'obsidian_chess_premove';
+const THEME_STORAGE_KEY = 'jaque_chess_theme';
+const PREMOVE_STORAGE_KEY = 'jaque_chess_premove';
 
 function loadSavedThemeId(): string {
   if (typeof window === 'undefined') return DEFAULT_THEME_ID;
@@ -341,6 +341,9 @@ function createGameStore() {
       ) {
         if (quality !== rec.quality) {
           qualityChanged = true;
+          if (idx === h.length - 1 && rec.quality === null && quality === 'brillante') {
+            soundFx.playBrilliant();
+          }
         }
         if (!next) next = h.slice();
         next[idx] = {
@@ -422,25 +425,34 @@ function createGameStore() {
 
     syncFromEngine(true, isCapture);
 
+    const targetFile = move.to & 7;
+    const isPromotion = move.promo !== 0;
     if (statusNow !== GameStatus.Playing) {
+      const isDraw =
+        statusNow === GameStatus.Stalemate ||
+        statusNow === GameStatus.DrawFiftyMove ||
+        statusNow === GameStatus.DrawRepetition ||
+        statusNow === GameStatus.DrawInsufficient;
       const playerWon =
         (statusNow === GameStatus.CheckmateWhiteWin && playerColor() === COLOR_WHITE) ||
         (statusNow === GameStatus.CheckmateBlackWin && playerColor() === COLOR_BLACK);
-      soundFx.playGameOver(playerWon);
+      soundFx.playGameOver(playerWon, isDraw);
       stockfish.stop();
       window.setTimeout(() => {
         if (appState() === 'playing') {
           syncBodyState('gameover');
         }
-      }, 450);
+      }, 650);
     } else if (isCheckNow) {
-      soundFx.playCheck();
+      soundFx.playCheck(targetFile);
+    } else if (isPromotion) {
+      soundFx.playPromote(targetFile);
     } else if (isCastle) {
-      soundFx.playCastle();
+      soundFx.playCastle(targetFile);
     } else if (isCapture) {
-      soundFx.playCapture();
+      soundFx.playCapture(targetFile);
     } else {
-      soundFx.playMove();
+      soundFx.playMove(targetFile);
     }
   }
 
@@ -918,6 +930,7 @@ function createGameStore() {
         ((playerColor() === COLOR_WHITE && toRank === 7) ||
           (playerColor() === COLOR_BLACK && toRank === 0));
       setPremove({ from, to, promo: isPromo ? PIECE_QUEEN : 0 });
+      soundFx.playPremove(to & 7);
       setLastMoveFlags({ animate: false, capture: false });
       setSelectedSq(null);
       setBoardVersion((v) => v + 1);
@@ -1112,7 +1125,7 @@ function createGameStore() {
 
       const headers = [
         `[Event "${modeLabel}"]`,
-        `[Site "Ajedrez Obsidiana"]`,
+        `[Site "Jaque"]`,
         `[Result "${result}"]`,
       ];
       if (h.length > 0 && h[0].fenBefore !== START_FEN) {

@@ -1,34 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <defs>
-    <linearGradient id="wk-body" x1="18%" y1="10%" x2="86%" y2="92%">
-      <stop offset="0%" stop-color="#FFFDF7"/>
-      <stop offset="48%" stop-color="#EFE2C6"/>
-      <stop offset="100%" stop-color="#C6AD7F"/>
-    </linearGradient>
-    <linearGradient id="wk-base" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#C9B082"/>
-      <stop offset="32%" stop-color="#FBF3DF"/>
-      <stop offset="68%" stop-color="#E7D6B4"/>
-      <stop offset="100%" stop-color="#B99E6E"/>
-    </linearGradient>
-  </defs>
-  <!-- Cross finial -->
-  <path d="M46.8 9 L53.2 9 L53.2 15.5 L60.5 15.5 L60.5 21.5 L53.2 21.5 L53.2 30 L46.8 30 L46.8 21.5 L39.5 21.5 L39.5 15.5 L46.8 15.5 Z" fill="url(#wk-base)" stroke="#1E1812" stroke-width="2.3" stroke-linejoin="round"/>
-  <!-- Base plinth -->
-  <path d="M20 90 L80 90 C81.5 90 82.5 88.8 82 87.3 L78.5 79.5 L21.5 79.5 L18 87.3 C17.5 88.8 18.5 90 20 90 Z" fill="url(#wk-base)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Waist & skirt -->
-  <path d="M25.5 79.5 C27 72 30.5 67 34.5 63 L65.5 63 C69.5 67 73 72 74.5 79.5 Z" fill="url(#wk-body)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Imperial lobes -->
-  <path d="M31 63 C19.5 54 14 40 20.5 31 C26.5 22.8 40 25.5 50 38 C60 25.5 73.5 22.8 79.5 31 C86 40 80.5 54 69 63 Z" fill="url(#wk-body)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Center crown arch -->
-  <path d="M50 38 C43.5 32.5 40 28.5 50 26.5 C60 28.5 56.5 32.5 50 38 Z" fill="url(#wk-base)" stroke="#1E1812" stroke-width="2.1" stroke-linejoin="round"/>
-  <!-- Inner lobe rib -->
-  <path d="M50 38 L50 58" fill="none" stroke="#1E1812" stroke-width="2.2" stroke-linecap="round"/>
-  <!-- Sculpted collar band -->
-  <path d="M29 63 C29 59.5 38 57.5 50 57.5 C62 57.5 71 59.5 71 63 C71 66.2 62 68 50 68 C38 68 29 66.2 29 63 Z" fill="url(#wk-base)" stroke="#1E1812" stroke-width="2.4" stroke-linejoin="round"/>
-  <!-- Specular highlights & bevels -->
-  <path d="M24 37.5 C26.5 32.5 32 30.5 38 33" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" opacity="0.82"/>
-  <path d="M34 55 C28 50 24.5 45 24 41" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.62"/>
-  <path d="M35 74.5 L65 74.5" fill="none" stroke="#1E1812" stroke-width="1.5" stroke-linecap="round" opacity="0.24"/>
-  <path d="M24.5 84.5 L75.5 84.5" fill="none" stroke="#1E1812" stroke-width="1.6" stroke-linecap="round" opacity="0.32"/>
+  <!-- Clean modern Neo White King -->
+  <path d="M46.2 9.5 L53.8 9.5 L53.8 16.5 L61 16.5 L61 23.5 L53.8 23.5 L53.8 33 L46.2 33 L46.2 23.5 L39 23.5 L39 16.5 L46.2 16.5 Z" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.3" stroke-linejoin="round"/>
+  <!-- Main King body -->
+  <path d="M26.5 72 C17 61 12.2 46 19.2 35.8 C25.5 26.8 39.8 29.5 50 40.5 C60.2 29.5 74.5 26.8 80.8 35.8 C87.8 46 83 61 73.5 72 L77.5 78.5 C79.8 81.5 78.8 88.5 73.5 88.5 L26.5 88.5 C21.2 88.5 20.2 81.5 22.5 78.5 Z" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- Soft right shading -->
+  <path d="M62.5 34.5 C69.8 31.8 76.2 33.4 79.4 37.8 C85.2 46.5 80.8 60.5 71.5 71.2 L75.5 78.5 C77.2 81.5 76.2 86.2 72.2 86.3 L56 86.3 C58.5 79.8 59 73 57 65 C62 56.5 64 45.2 62.5 34.5 Z" fill="#D5D5D0" opacity="0.72"/>
+  <!-- Center crown rib -->
+  <path d="M50 40.5 L50 67.5" fill="none" stroke="#3A3835" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Collar band -->
+  <path d="M27.2 71.5 C34 68.5 66 68.5 72.8 71.5" fill="none" stroke="#3A3835" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M25.5 81.2 L74.5 81.2" fill="none" stroke="#C5C4BE" stroke-width="2.2" stroke-linecap="round"/>
 </svg>

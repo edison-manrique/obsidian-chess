@@ -147,6 +147,97 @@ export function AnalysisPanel() {
     return gameStore.history()[ply - 1] ?? null;
   });
 
+  const qualitySummaryItems = createMemo(() => {
+    const counts = {
+      brillante: 0,
+      genial: 0,
+      mejor: 0,
+      excelente: 0,
+      imprecision: 0,
+      error: 0,
+      grave: 0,
+    };
+    for (const mv of gameStore.history()) {
+      const q = mv.quality;
+      if (q && q !== 'buena') {
+        counts[q]++;
+      }
+    }
+    const items: Array<{
+      id: keyof typeof counts;
+      count: number;
+      label: string;
+      color: string;
+      symbol: string;
+      darkInk?: boolean;
+    }> = [];
+    if (counts.brillante > 0) {
+      items.push({
+        id: 'brillante',
+        count: counts.brillante,
+        label: counts.brillante === 1 ? 'brillante' : 'brillantes',
+        color: '#1BA8A6',
+        symbol: '!!',
+      });
+    }
+    if (counts.genial > 0) {
+      items.push({
+        id: 'genial',
+        count: counts.genial,
+        label: counts.genial === 1 ? 'genial' : 'geniales',
+        color: '#4F9CF9',
+        symbol: '!',
+      });
+    }
+    if (counts.mejor > 0) {
+      items.push({
+        id: 'mejor',
+        count: counts.mejor,
+        label: counts.mejor === 1 ? 'mejor' : 'mejores',
+        color: '#81B64C',
+        symbol: '★',
+      });
+    }
+    if (counts.excelente > 0) {
+      items.push({
+        id: 'excelente',
+        count: counts.excelente,
+        label: counts.excelente === 1 ? 'excelente' : 'excelentes',
+        color: '#96CA60',
+        symbol: '✓',
+      });
+    }
+    if (counts.imprecision > 0) {
+      items.push({
+        id: 'imprecision',
+        count: counts.imprecision,
+        label: counts.imprecision === 1 ? 'imprec.' : 'imprec.',
+        color: '#F0B93A',
+        symbol: '?!',
+        darkInk: true,
+      });
+    }
+    if (counts.error > 0) {
+      items.push({
+        id: 'error',
+        count: counts.error,
+        label: counts.error === 1 ? 'error' : 'errores',
+        color: '#E58F2A',
+        symbol: '?',
+      });
+    }
+    if (counts.grave > 0) {
+      items.push({
+        id: 'grave',
+        count: counts.grave,
+        label: counts.grave === 1 ? 'grave' : 'graves',
+        color: '#CA3431',
+        symbol: '??',
+      });
+    }
+    return items;
+  });
+
   const handleCopyFen = () => {
     copyToClipboard(gameStore.fen());
     setCopiedFen(true);
@@ -170,8 +261,8 @@ export function AnalysisPanel() {
     <aside class={styles.dockColumn} aria-label="Panel de análisis y control de jugadas">
       <div class={styles.dockHeader}>
         <div class={styles.dockTitleWrap}>
-          <BrandMark size={22} />
-          <h2 class={styles.dockTitle}>Ajedrez Obsidiana</h2>
+          <BrandMark size={24} />
+          <h2 class={styles.dockTitle}>Jaque</h2>
         </div>
         <div class={styles.dockHeaderActions}>
           <button
@@ -476,6 +567,48 @@ export function AnalysisPanel() {
             </button>
           </div>
         </div>
+
+        <Show when={qualitySummaryItems().length > 0}>
+          <div class={styles.qualityCountersRow} data-testid="quality-counters">
+            <For each={qualitySummaryItems()} keyed={(item) => item.id}>
+              {(item) => (
+                <span class={styles.qualityCounterItem}>
+                  <span
+                    class={styles.qualityCounterDot}
+                    style={{
+                      'background-color': item().color,
+                      color: item().darkInk ? '#1F1A0D' : '#FFFFFF',
+                    }}
+                    aria-hidden="true"
+                  >
+                    <Show
+                      when={item().id !== 'mejor'}
+                      fallback={
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M12 2.4l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7-5.9-3.2-5.9 3.2 1.2-6.7-4.9-4.7 6.7-.9z" />
+                        </svg>
+                      }
+                    >
+                      <Show
+                        when={item().id !== 'excelente'}
+                        fallback={
+                          <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12.5l4.6 4.6L19 7.5" />
+                          </svg>
+                        }
+                      >
+                        {item().symbol}
+                      </Show>
+                    </Show>
+                  </span>
+                  <span style={{ color: item().color }}>
+                    {item().count} {item().label}
+                  </span>
+                </span>
+              )}
+            </For>
+          </div>
+        </Show>
 
         <Show when={gameStore.premove()}>
           {(pm) => (

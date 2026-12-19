@@ -1,32 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <defs>
-    <linearGradient id="wr-body" x1="15%" y1="10%" x2="88%" y2="90%">
-      <stop offset="0%" stop-color="#FFFDF7"/>
-      <stop offset="45%" stop-color="#EFE2C6"/>
-      <stop offset="100%" stop-color="#C6AD7F"/>
-    </linearGradient>
-    <linearGradient id="wr-base" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#C9B082"/>
-      <stop offset="32%" stop-color="#FBF3DF"/>
-      <stop offset="68%" stop-color="#E7D6B4"/>
-      <stop offset="100%" stop-color="#B99E6E"/>
-    </linearGradient>
-  </defs>
-  <!-- Base plinth -->
-  <path d="M20 90 L80 90 C81.5 90 82.5 88.8 82 87.3 L78.5 79.5 L21.5 79.5 L18 87.3 C17.5 88.8 18.5 90 20 90 Z" fill="url(#wr-base)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Lower step -->
-  <path d="M25 79.5 L28 71.5 L72 71.5 L75 79.5 Z" fill="url(#wr-body)" stroke="#1E1812" stroke-width="2.4" stroke-linejoin="round"/>
-  <!-- Tower shaft -->
-  <path d="M31.5 71.5 L34.5 38.5 L65.5 38.5 L68.5 71.5 Z" fill="url(#wr-body)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Parapet collar -->
-  <path d="M27.5 32 L72.5 32 L67.5 38.5 L32.5 38.5 Z" fill="url(#wr-base)" stroke="#1E1812" stroke-width="2.4" stroke-linejoin="round"/>
-  <!-- Battlement crown -->
-  <path d="M25.5 32 L25.5 16.5 L35.5 16.5 L35.5 23 L44.5 23 L44.5 16.5 L55.5 16.5 L55.5 23 L64.5 23 L64.5 16.5 L74.5 16.5 L74.5 32 Z" fill="url(#wr-body)" stroke="#1E1812" stroke-width="2.5" stroke-linejoin="round"/>
-  <!-- Masonry bevels -->
-  <path d="M37 44 L35.5 67" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" opacity="0.82"/>
-  <path d="M34 32 L66 32" fill="none" stroke="#1E1812" stroke-width="1.5" opacity="0.25"/>
-  <path d="M34 65 L66 65" fill="none" stroke="#1E1812" stroke-width="1.5" opacity="0.24"/>
-  <path d="M33.5 44 L66.5 44" fill="none" stroke="#1E1812" stroke-width="1.5" opacity="0.24"/>
-  <rect x="46.5" y="49.5" width="7" height="10" rx="3.5" fill="#1E1812" opacity="0.16"/>
-  <path d="M24.5 84.5 L75.5 84.5" fill="none" stroke="#1E1812" stroke-width="1.6" stroke-linecap="round" opacity="0.32"/>
+  <!-- Clean modern Neo White Rook -->
+  <path d="M24 18 L34 18 L34 25 L44 25 L44 18 L56 18 L56 25 L66 25 L66 18 L76 18 C78 18 79.5 19.5 79.5 21.5 L79.5 34.5 C79.5 36.2 78.8 37.8 77.5 38.8 L70.5 44.5 L73 72 L79.5 79 C81.5 81.2 80.5 88.5 75.5 88.5 L24.5 88.5 C19.5 88.5 18.5 81.2 20.5 79 L27 72 L29.5 44.5 L22.5 38.8 C21.2 37.8 20.5 36.2 20.5 34.5 L20.5 21.5 C20.5 19.5 22 18 24 18 Z" fill="#FFFFFF" stroke="#3A3835" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- Soft right sculptural shadow -->
+  <path d="M58 26.8 L67.8 26.8 L67.8 20.2 L75.5 20.2 C76.6 20.2 77.3 21 77.3 22 L77.3 34 C77.3 35.4 76.6 36.6 75.6 37.4 L68.4 43.2 L70.8 72 L77 79.4 C78.5 81.5 77.8 86.2 74 86.3 L56 86.3 C58.8 82.8 59.8 77.8 59 71.8 L58 43.2 Z" fill="#D5D5D0" opacity="0.72"/>
+  <!-- Crisp horizontal architectural lines -->
+  <path d="M29.8 43.5 L70.2 43.5" fill="none" stroke="#3A3835" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M27.2 72.2 L72.8 72.2" fill="none" stroke="#3A3835" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M23.5 81.8 L76.5 81.8" fill="none" stroke="#C5C4BE" stroke-width="2.2" stroke-linecap="round"/>
 </svg>

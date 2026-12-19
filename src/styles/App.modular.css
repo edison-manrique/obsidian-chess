@@ -9,11 +9,11 @@
   gap: 18px;
   padding: 14px 20px;
   background: radial-gradient(
-    circle at 32% 45%,
-    rgba(240, 185, 11, 0.04) 0%,
-    rgba(11, 14, 17, 0) 62%
-  ),
-  var(--bg-canvas);
+      circle at 30% 42%,
+      rgba(129, 182, 76, 0.05) 0%,
+      rgba(48, 46, 43, 0) 60%
+    ),
+    var(--bg-canvas);
   overflow: hidden;
 }
 

@@ -68,9 +68,9 @@
 }
 
 .iconBtnActive {
-  color: var(--accent-brass);
-  border-color: rgba(240, 185, 11, 0.55);
-  background-color: rgba(240, 185, 11, 0.14);
+  color: var(--accent-brass-hover);
+  border-color: rgba(129, 182, 76, 0.6);
+  background-color: rgba(129, 182, 76, 0.16);
 }
 
 .sectionBlock {
@@ -203,9 +203,9 @@
 }
 
 .toggleSwitchBtnActive {
-  border-color: rgba(240, 185, 11, 0.55);
-  background-color: rgba(240, 185, 11, 0.14);
-  color: var(--accent-brass);
+  border-color: rgba(129, 182, 76, 0.6);
+  background-color: rgba(129, 182, 76, 0.16);
+  color: var(--accent-brass-hover);
 }
 
 .themePopover {
@@ -265,8 +265,8 @@
 
 .themeSwatchBtnActive {
   border-color: var(--accent-brass);
-  background-color: rgba(240, 185, 11, 0.12);
-  color: var(--text-primary);
+  background-color: rgba(129, 182, 76, 0.16);
+  color: #FFFFFF;
 }
 
 .swatchMiniBoard {
@@ -293,8 +293,8 @@
   padding: 5px 9px;
   margin-bottom: 6px;
   border-radius: var(--radius-sm);
-  background-color: rgba(246, 70, 93, 0.14);
-  border: 1px solid rgba(246, 70, 93, 0.45);
+  background-color: rgba(202, 52, 49, 0.16);
+  border: 1px solid rgba(202, 52, 49, 0.45);
   color: #fda4af;
   font-size: 11px;
   font-weight: 600;
@@ -302,14 +302,48 @@
 }
 
 .premoveCancelBtn {
-  border: 1px solid rgba(246, 70, 93, 0.5);
-  background-color: rgba(246, 70, 93, 0.18);
+  border: 1px solid rgba(202, 52, 49, 0.5);
+  background-color: rgba(202, 52, 49, 0.22);
   color: #ffe4e6;
   border-radius: 4px;
   padding: 2px 7px;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.qualityCountersRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 5px 2px 7px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.qualityCounterItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.qualityCounterDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
 .pvList {
@@ -429,9 +463,9 @@
 }
 
 .movePlyBtnActive {
-  background-color: rgba(240, 185, 11, 0.2);
-  border-color: rgba(240, 185, 11, 0.5);
-  color: var(--text-primary);
+  background-color: rgba(129, 182, 76, 0.22);
+  border-color: rgba(129, 182, 76, 0.58);
+  color: #FFFFFF;
 }
 
 .qualityTag {
@@ -441,7 +475,7 @@
 }
 
 .qualityBrillante {
-  color: #1BB5C9;
+  color: #1BA8A6;
 }
 
 .qualityGenial {
@@ -449,27 +483,27 @@
 }
 
 .qualityMejor {
-  color: #22C55E;
+  color: #81B64C;
 }
 
 .qualityExcelente {
-  color: #4ADE80;
+  color: #96CA60;
 }
 
 .qualityBuena {
-  color: #848E9C;
+  color: #9E9A93;
 }
 
 .qualityImprecision {
-  color: #F0B90B;
+  color: #F0B93A;
 }
 
 .qualityError {
-  color: #F97316;
+  color: #E58F2A;
 }
 
 .qualityGrave {
-  color: #F6465D;
+  color: #CA3431;
 }
 
 .activeQualitySummary {
@@ -610,15 +644,21 @@
 }
 
 .actionBtnPrimary {
-  background: linear-gradient(180deg, #ECC55F 0%, #CFA237 100%);
-  border-color: #EBC463;
-  color: var(--accent-brass-ink);
-  font-weight: 700;
+  background: var(--accent-brass);
+  border: none;
+  color: #FFFFFF;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #5A8730;
+  transition: background-color 140ms ease, transform 80ms ease, box-shadow 80ms ease;
 }
 
 .actionBtnPrimary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #F2CF72 0%, #D9AC42 100%);
-  border-color: #F2CF72;
+  background: var(--accent-brass-hover);
+}
+
+.actionBtnPrimary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #5A8730;
 }
 
 .emptyMovesHint {

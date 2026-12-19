@@ -29,19 +29,19 @@ export function TitleOverlay() {
 
   return (
     <Show when={gameStore.appState() === 'title'}>
-      <div class={styles.titleOverlay} role="dialog" aria-label="Iniciar Ajedrez Obsidiana">
+      <div class={styles.titleOverlay} role="dialog" aria-label="Iniciar Jaque">
         <div class={styles.titleHeroCard}>
           <div class={styles.brandLockup}>
             <BrandMark size={54} />
             <div>
-              <h1 class={styles.brandTitle}>Ajedrez Obsidiana</h1>
-              <div class={styles.brandSub}>Stockfish 19 Lite · Análisis en vivo</div>
+              <h1 class={styles.brandTitle}>Jaque</h1>
+              <div class={styles.brandSub}>Stockfish 19 Lite · Piezas Neo y madera real</div>
             </div>
           </div>
 
           <p class={styles.brandLead}>
-            Piezas Staunton esculpidas, niveles calibrados de verdad y detección táctica de
-            jugadas brillantes, geniales y errores en tiempo real.
+            Tablero clásico de torneo, piezas Neo de trazo limpio, acústica de madera
+            en estéreo y análisis táctico en vivo.
           </p>
 
           <div class={styles.setupGroup}>

@@ -112,15 +112,14 @@ export class PieceSpriteAtlas {
     const ctx = canvas.getContext('2d');
     if (!ctx) return canvas;
 
-    const pad = px * 0.038;
+    const pad = px * 0.03;
     const drawSize = px - pad * 2;
 
     ctx.save();
-    // Redesigned obsidian pieces have native brushed-gold rims, so both sides get crisp grounding shadows
-    ctx.shadowColor = isBlack ? 'rgba(6, 8, 12, 0.44)' : 'rgba(11, 14, 17, 0.36)';
-    ctx.shadowBlur = Math.max(1.8, px * 0.038);
+    ctx.shadowColor = isBlack ? 'rgba(20, 19, 17, 0.28)' : 'rgba(24, 22, 18, 0.24)';
+    ctx.shadowBlur = Math.max(1.4, px * 0.028);
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = px * 0.025;
+    ctx.shadowOffsetY = px * 0.02;
     ctx.drawImage(img, pad, pad, drawSize, drawSize);
     ctx.restore();
 

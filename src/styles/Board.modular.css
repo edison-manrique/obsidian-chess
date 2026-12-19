@@ -3,15 +3,14 @@
   width: 26px;
   height: var(--board-size);
   min-height: 240px;
-  border-radius: var(--radius-sm);
-  background-color: #181C24;
-  border: 1px solid var(--border-hairline);
+  border-radius: 5px;
+  background-color: #403D39;
+  border: 1px solid rgba(0, 0, 0, 0.28);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   flex-shrink: 0;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 .evalFillWhite {
@@ -20,7 +19,7 @@
   right: 0;
   bottom: 0;
   height: 100%;
-  background: linear-gradient(180deg, #F5E6BA 0%, #EAECEF 100%);
+  background: #FFFFFF;
   transform-origin: bottom center;
   transform: scaleY(var(--eval-ratio, 0.5));
   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -37,7 +36,7 @@
   right: 0;
   top: 50%;
   height: 1px;
-  background-color: rgba(240, 185, 11, 0.55);
+  background-color: rgba(129, 182, 76, 0.65);
   z-index: 2;
   pointer-events: none;
 }
@@ -82,12 +81,12 @@
 }
 
 .playerStripActive {
-  border-color: rgba(240, 185, 11, 0.48);
-  background-color: #171C24;
+  border-color: rgba(129, 182, 76, 0.58);
+  background-color: #32312D;
 }
 
 .playerStripCheck {
-  border-color: rgba(246, 70, 93, 0.65);
+  border-color: rgba(202, 52, 49, 0.72);
 }
 
 .playerIdentity {
@@ -99,21 +98,21 @@
 }
 
 .colorSwatch {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   border-radius: 3px;
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
   flex-shrink: 0;
 }
 
 .colorSwatchWhite {
-  background: linear-gradient(135deg, #FFFDF7, #D4BF95);
-  border-color: rgba(255, 253, 247, 0.45);
+  background: linear-gradient(135deg, #FFFFFF, #D5D5D0);
+  border-color: #3A3835;
 }
 
 .colorSwatchBlack {
-  background: linear-gradient(135deg, #434B5A, #101318);
-  border-color: rgba(212, 174, 82, 0.72);
+  background: linear-gradient(135deg, #65605C, #43403E);
+  border-color: #262422;
 }
 
 .playerName {
@@ -186,9 +185,9 @@
 
 .boardCanvas {
   display: block;
-  border-radius: 6px;
-  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(217, 177, 76, 0.34);
-  border: 1px solid rgba(217, 177, 76, 0.42);
+  border-radius: 5px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  border: none;
   cursor: pointer;
   touch-action: none;
   outline: none;

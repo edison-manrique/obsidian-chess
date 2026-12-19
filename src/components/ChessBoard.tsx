@@ -35,6 +35,7 @@ export function ChessBoard() {
       lastMove: gameStore.lastMove(),
       lastMoveQuality: gameStore.getActiveLastMoveQuality(),
       checkSq: gameStore.kingCheckSq(),
+      gameStatus: gameStore.gameStatus(),
       themeId: gameStore.themeId(),
       pvLines: showArrows && evalSnap ? evalSnap.lines : [],
       showArrows,

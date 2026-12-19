@@ -1,29 +1,32 @@
 :root {
-  --bg-canvas: #0A0D12;
-  --bg-surface: #13171F;
-  --bg-surface-elevated: #1C212B;
-  --bg-surface-hover: #262C38;
+  --bg-canvas: #302E2B;
+  --bg-surface: #262522;
+  --bg-surface-elevated: #3A3834;
+  --bg-surface-hover: #47443F;
 
-  --border-hairline: rgba(217, 177, 76, 0.14);
-  --border-strong: rgba(217, 177, 76, 0.34);
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
 
-  --text-primary: #F1EFE9;
-  --text-secondary: #B9BECA;
-  --text-muted: #848C9C;
+  --text-primary: #F5F4F0;
+  --text-secondary: #C6C3BD;
+  --text-muted: #93908A;
 
-  --accent-brass: #E6B948;
-  --accent-brass-hover: #F2CD6B;
-  --accent-brass-ink: #120F08;
+  /* Fresh modern tournament emerald CTA palette */
+  --accent-brass: #81B64C;
+  --accent-brass-hover: #96CA60;
+  --accent-brass-lip: #5A8730;
+  --accent-brass-ink: #FFFFFF;
 
-  --semantic-good: #22C55E;
-  --semantic-warn: #E6B948;
-  --semantic-danger: #F6465D;
+  --semantic-good: #81B64C;
+  --semantic-warn: #F0B93A;
+  --semantic-danger: #CA3431;
+  --semantic-brilliant: #1BA8A6;
 
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-sm: 7px;
+  --radius-md: 11px;
   --radius-lg: 14px;
 }
