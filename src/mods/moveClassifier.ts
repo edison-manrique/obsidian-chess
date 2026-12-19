@@ -129,18 +129,45 @@ export function computeMoveAccuracy(
     );
   }
   const sign = moverColor === COLOR_WHITE ? 1 : -1;
-  const winBefore =
-    computeWinProbability(
-      preWhiteCp !== null ? preWhiteCp * sign : null,
-      preWhiteMate !== null ? preWhiteMate * sign : null
-    ) * 100;
-  const winAfter =
-    computeWinProbability(
-      postWhiteCp !== null ? postWhiteCp * sign : null,
-      postWhiteMate !== null ? postWhiteMate * sign : null
-    ) * 100;
-  const diff = Math.max(0, winBefore - winAfter);
-  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * diff) - 3.1669));
+  const preCp = preWhiteCp !== null ? preWhiteCp * sign : null;
+  const postCp = postWhiteCp !== null ? postWhiteCp * sign : null;
+  const preMate = preWhiteMate !== null ? preWhiteMate * sign : null;
+  const postMate = postWhiteMate !== null ? postWhiteMate * sign : null;
+
+  const winBefore = computeWinProbability(preCp, preMate) * 100;
+  const winAfter = computeWinProbability(postCp, postMate) * 100;
+  const wpLoss = Math.max(0, winBefore - winAfter);
+
+  const effPreCp = Math.max(-1500, Math.min(1500, preMate !== null ? (preMate > 0 ? 1500 : -1500) : (preCp ?? 0)));
+  const effPostCp = Math.max(-1500, Math.min(1500, postMate !== null ? (postMate > 0 ? 1500 : -1500) : (postCp ?? 0)));
+  const cpLoss = Math.max(0, effPreCp - effPostCp);
+  const effLoss = wpLoss + Math.max(0, (cpLoss - 40) * 0.018);
+
+  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.048 * effLoss) - 3.1669));
+}
+
+/**
+ * Aggregates per-move accuracies into a realistic game accuracy percentage.
+ * Blends harmonic mean (55%) with arithmetic mean (45%) so serious blunders
+ * meaningfully lower the final score instead of being masked by quiet moves.
+ */
+export function computeGameAccuracy(moveAccuracies: ReadonlyArray<number | null>): number | null {
+  let count = 0;
+  let sum = 0;
+  let invSum = 0;
+  for (let i = 0; i < moveAccuracies.length; i++) {
+    const val = moveAccuracies[i];
+    if (val === null || !Number.isFinite(val)) continue;
+    const clamped = Math.max(0, Math.min(100, val));
+    sum += clamped;
+    invSum += 1 / Math.max(8, clamped);
+    count++;
+  }
+  if (count === 0) return null;
+  const arith = sum / count;
+  const harm = count / invSum;
+  const blended = Math.max(0, Math.min(100, 0.55 * harm + 0.45 * arith));
+  return Math.round(blended * 10) / 10;
 }
 
 /** Detects whether a played move places a higher-value piece onto an opponent-attacked square without equal material compensation */

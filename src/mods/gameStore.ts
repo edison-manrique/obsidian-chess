@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { classifyMove, computeMoveAccuracy } from './moveClassifier';
+import { classifyMove, computeGameAccuracy, computeMoveAccuracy } from './moveClassifier';
 import { soundFx } from './soundFx';
 import { StockfishClient } from './stockfishClient';
 import { computeDetailedThreatMap, type DetailedThreatMap } from './threatAnalyzer';
@@ -43,8 +43,8 @@ const REVIEW_PRESET: DifficultyPreset = {
   skillLevel: 20,
   elo: 3190,
   limitStrength: false,
-  depth: 8,
-  movetimeMs: 140,
+  depth: 9,
+  movetimeMs: 220,
   multiPv: 2,
   maxCpSpread: 0,
   blunderRate: 0,
@@ -143,16 +143,23 @@ function createGameStore() {
   const stockfish = new StockfishClient();
 
   const evalCache = new Map<string, EvalSnapshot>([[START_FEN, createSeededStartEval()]]);
-  const MAX_EVAL_CACHE = 256;
+  const verifiedFens = new Set<string>([START_FEN]);
+  const MAX_EVAL_CACHE = 512;
 
-  function cacheEval(key: string, snap: EvalSnapshot): void {
+  function cacheEval(key: string, snap: EvalSnapshot, verified = false): void {
     if (evalCache.has(key)) {
       evalCache.delete(key);
     } else if (evalCache.size >= MAX_EVAL_CACHE) {
       const oldestKey = evalCache.keys().next().value;
-      if (oldestKey !== undefined) evalCache.delete(oldestKey);
+      if (oldestKey !== undefined) {
+        evalCache.delete(oldestKey);
+        verifiedFens.delete(oldestKey);
+      }
     }
     evalCache.set(key, snap);
+    if (verified) {
+      verifiedFens.add(key);
+    }
   }
 
   const liveBoardBuf = new Uint8Array(64);
@@ -271,7 +278,7 @@ function createGameStore() {
       if (!seen.has(rec.fenBefore)) {
         seen.add(rec.fenBefore);
         const existing = evalCache.get(rec.fenBefore);
-        if (!existing || existing.depth < 7 || existing.lines.length === 0) {
+        if (!existing || !verifiedFens.has(rec.fenBefore) || existing.lines.length === 0) {
           pendingTasks.push({ fen: rec.fenBefore, turn: rec.color });
         }
       }
@@ -279,7 +286,7 @@ function createGameStore() {
       if (!afterIsTerminal && !seen.has(rec.fen)) {
         seen.add(rec.fen);
         const existing = evalCache.get(rec.fen);
-        if (!existing || existing.depth < 7) {
+        if (!existing || !verifiedFens.has(rec.fen)) {
           const nextTurn: PlayerColor = rec.color === COLOR_WHITE ? COLOR_BLACK : COLOR_WHITE;
           pendingTasks.push({ fen: rec.fen, turn: nextTurn });
         }
@@ -316,17 +323,21 @@ function createGameStore() {
                     pvSan: [res.engineBestMove],
                   },
                 ];
-          cacheEval(task.fen, {
-            fen: task.fen,
-            turn: task.turn,
-            depth: Math.max(7, res.searchDepth),
-            nodes: 0,
-            nps: 0,
-            whiteCp: res.whiteCp,
-            whiteMate: res.whiteMate,
-            lines,
-            searching: false,
-          });
+          cacheEval(
+            task.fen,
+            {
+              fen: task.fen,
+              turn: task.turn,
+              depth: res.searchDepth,
+              nodes: 0,
+              nps: 0,
+              whiteCp: res.whiteCp,
+              whiteMate: res.whiteMate,
+              lines,
+              searching: false,
+            },
+            true
+          );
           recomputeQualities(task.fen);
         }
       } catch (err) {
@@ -657,17 +668,21 @@ function createGameStore() {
           : statusNow === GameStatus.CheckmateBlackWin
             ? -1500
             : 0;
-      cacheEval(newFen, {
-        fen: newFen,
-        turn: engine.getTurn(),
-        depth: 12,
-        nodes: 0,
-        nps: 0,
-        whiteCp: terminalWhiteCp,
-        whiteMate: null,
-        lines: [],
-        searching: false,
-      });
+      cacheEval(
+        newFen,
+        {
+          fen: newFen,
+          turn: engine.getTurn(),
+          depth: 12,
+          nodes: 0,
+          nps: 0,
+          whiteCp: terminalWhiteCp,
+          whiteMate: null,
+          lines: [],
+          searching: false,
+        },
+        true
+      );
     }
 
     setHistory([...prevHistory, record]);
@@ -766,39 +781,44 @@ function createGameStore() {
       }
 
       // Seed eval when bot searches deeply enough, so live quality updates immediately during play
+      const isFullStrengthBot = !preset.limitStrength && preset.skillLevel >= 20;
       if (
-        !evalCache.has(currentFen) &&
+        !verifiedFens.has(currentFen) &&
         result.searchDepth >= 5 &&
         (result.whiteCp !== null || result.whiteMate !== null)
       ) {
-        cacheEval(currentFen, {
-          fen: currentFen,
-          turn: botTurn,
-          depth: result.searchDepth,
-          nodes: 0,
-          nps: 0,
-          whiteCp: result.whiteCp,
-          whiteMate: result.whiteMate,
-          lines:
-            result.lines && result.lines.length > 0 && result.searchDepth >= 7
-              ? result.lines
-              : result.searchDepth >= 8
-                ? [
-                    {
-                      multipv: 1,
-                      depth: result.searchDepth,
-                      seldepth: result.searchDepth,
-                      scoreCp: result.whiteCp,
-                      scoreMate: result.whiteMate,
-                      nodes: 0,
-                      nps: 0,
-                      pvUci: [result.engineBestMove],
-                      pvSan: [result.engineBestMove],
-                    },
-                  ]
-                : [],
-          searching: false,
-        });
+        cacheEval(
+          currentFen,
+          {
+            fen: currentFen,
+            turn: botTurn,
+            depth: result.searchDepth,
+            nodes: 0,
+            nps: 0,
+            whiteCp: result.whiteCp,
+            whiteMate: result.whiteMate,
+            lines:
+              result.lines && result.lines.length > 0 && result.searchDepth >= 7
+                ? result.lines
+                : result.searchDepth >= 8
+                  ? [
+                      {
+                        multipv: 1,
+                        depth: result.searchDepth,
+                        seldepth: result.searchDepth,
+                        scoreCp: result.whiteCp,
+                        scoreMate: result.whiteMate,
+                        nodes: 0,
+                        nps: 0,
+                        pvUci: [result.engineBestMove],
+                        pvSan: [result.engineBestMove],
+                      },
+                    ]
+                  : [],
+            searching: false,
+          },
+          isFullStrengthBot && result.searchDepth >= 9 && (result.lines?.length ?? 0) >= 2
+        );
         recomputeQualities(currentFen);
       }
 
@@ -950,24 +970,17 @@ function createGameStore() {
 
   function getAccuracySummary(): { white: number | null; black: number | null } {
     const h = history();
-    let wSum = 0;
-    let wCount = 0;
-    let bSum = 0;
-    let bCount = 0;
+    const wAccs: Array<number | null> = [];
+    const bAccs: Array<number | null> = [];
     for (const rec of h) {
       if (rec.accuracy !== null) {
-        if (rec.color === COLOR_WHITE) {
-          wSum += rec.accuracy;
-          wCount++;
-        } else {
-          bSum += rec.accuracy;
-          bCount++;
-        }
+        if (rec.color === COLOR_WHITE) wAccs.push(rec.accuracy);
+        else bAccs.push(rec.accuracy);
       }
     }
     return {
-      white: wCount > 0 ? Math.round((wSum / wCount) * 10) / 10 : null,
-      black: bCount > 0 ? Math.round((bSum / bCount) * 10) / 10 : null,
+      white: computeGameAccuracy(wAccs),
+      black: computeGameAccuracy(bAccs),
     };
   }
 
@@ -1060,8 +1073,9 @@ function createGameStore() {
         setEvalSnapshot(snap);
         if (snap.depth >= 6 && (snap.whiteCp !== null || snap.whiteMate !== null)) {
           const existing = evalCache.get(snap.fen);
-          if (!existing || snap.depth >= existing.depth || !snap.searching) {
-            cacheEval(snap.fen, snap);
+          const isDeepVerified = !snap.searching && snap.depth >= 9 && snap.lines.length >= 2;
+          if (!existing || snap.depth >= existing.depth || isDeepVerified || !snap.searching) {
+            cacheEval(snap.fen, snap, isDeepVerified);
             if (!snap.searching || snap.depth === 8 || !existing) {
               recomputeQualities(snap.fen);
             }

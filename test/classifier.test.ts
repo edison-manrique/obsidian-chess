@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyMove,
+  computeGameAccuracy,
+  computeMoveAccuracy,
   computeWinProbability,
   isTacticalSacrifice,
 } from '../src/mods/moveClassifier';
@@ -211,8 +213,44 @@ test('WASM classifier, accuracy, bitboard SEE sacrifice, and premove targets wor
 
   const perfectAcc = engine.getMoveAccuracyPct(COLOR_WHITE, 25, null, 25, null);
   assert.ok(perfectAcc >= 99.9);
+  const jsPerfect = computeMoveAccuracy(COLOR_WHITE, 25, null, 25, null);
+  assert.ok(Math.abs(perfectAcc - (jsPerfect ?? 0)) < 0.2);
+
   const blunderAcc = engine.getMoveAccuracyPct(COLOR_WHITE, 120, null, -500, null);
-  assert.ok(blunderAcc < 35);
+  assert.ok(blunderAcc < 30);
+  const jsBlunder = computeMoveAccuracy(COLOR_WHITE, 120, null, -500, null);
+  assert.ok(Math.abs(blunderAcc - (jsBlunder ?? 0)) < 0.2);
+
+  // Hanging a rook while already down -600 should still be heavily penalized (not ~70%+)
+  const garbageTimeBlunder = engine.getMoveAccuracyPct(COLOR_WHITE, -600, null, -1100, null);
+  assert.ok(garbageTimeBlunder < 55, `Expected < 55%, got ${garbageTimeBlunder}`);
+
+  // Game accuracy blends harmonic & arithmetic means so bad games cannot score 85%+
+  assert.equal(computeGameAccuracy([]), null);
+  const gmGame = computeGameAccuracy([99, 98, 100, 97, 99, 96, 100, 98]);
+  assert.ok(gmGame !== null && gmGame >= 96, `Expected GM >= 96%, got ${gmGame}`);
+
+  const terribleGameMoves = [
+    [0, 0],
+    [0, -100],
+    [0, -300],
+    [-200, -800],
+    [-400, -1000],
+    [100, -500],
+    [0, -120],
+  ].map(([pre, post]) => engine.getMoveAccuracyPct(COLOR_WHITE, pre, null, post, null));
+  const terribleScore = computeGameAccuracy(terribleGameMoves);
+  assert.ok(terribleScore !== null && terribleScore < 50, `Expected terrible < 50%, got ${terribleScore}`);
+
+  // Even 10 quiet moves mixed with 3 bad blunders stays realistically below 75%
+  const mixedBadMoves = [
+    ...Array.from({ length: 10 }, () => 96),
+    20,
+    25,
+    18,
+  ];
+  const mixedScore = computeGameAccuracy(mixedBadMoves);
+  assert.ok(mixedScore !== null && mixedScore < 72, `Expected mixed bad < 72%, got ${mixedScore}`);
 
   // Move quality classification inside WASM
   assert.equal(

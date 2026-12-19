@@ -178,22 +178,143 @@
   background-color: rgba(129, 182, 76, 0.16);
 }
 
+.statLabelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.resultIcon {
+  color: #F0B93A;
+  flex-shrink: 0;
+}
+
+.sideSwatchWhite {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background-color: #F8F6F2;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  flex-shrink: 0;
+}
+
+.sideSwatchBlack {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background-color: #2B2A28;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  flex-shrink: 0;
+}
+
+.accBarTrack {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.accBarFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 240ms ease, background-color 240ms ease;
+}
+
 .qualitySummaryRow {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
-.statValueBrillante {
-  color: #1BA8A6;
+.medalCard {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  transition: border-color 180ms ease, background-color 180ms ease;
 }
 
-.statValueGenial {
-  color: #4F9CF9;
+.medalCardMuted {
+  opacity: 0.62;
 }
 
-.statValueError {
-  color: #CA3431;
+.medalCardBrillante {
+  border-color: rgba(27, 168, 166, 0.55);
+  background: linear-gradient(135deg, rgba(27, 168, 166, 0.14), rgba(24, 23, 21, 0.92));
+}
+
+.medalCardGenial {
+  border-color: rgba(79, 156, 249, 0.55);
+  background: linear-gradient(135deg, rgba(79, 156, 249, 0.14), rgba(24, 23, 21, 0.92));
+}
+
+.medalCardError {
+  border-color: rgba(202, 52, 49, 0.55);
+  background: linear-gradient(135deg, rgba(202, 52, 49, 0.14), rgba(24, 23, 21, 0.92));
+}
+
+.medalIconCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: #FFFFFF;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+}
+
+.medalCircleBrillante {
+  background-color: #1BA8A6;
+}
+
+.medalCircleGenial {
+  background-color: #4F9CF9;
+}
+
+.medalCircleError {
+  background-color: #CA3431;
+}
+
+.medalGlyphText {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.medalMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.medalCount {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.05;
+}
+
+.medalLabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .reviewProgressBox {

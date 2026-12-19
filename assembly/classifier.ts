@@ -311,7 +311,7 @@ export function isTacticalSacrificeOnCurrentBoard(
 }
 
 /**
- * Lichess logistic win probability model in [0.0, 100.0] from a side's perspective.
+ * Logistic win probability model in [0.0, 100.0] from a side's perspective.
  * Formula: 50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)
  */
 export function winProbabilityPct(cp: i32, mate: i32, hasMate: i32): f64 {
@@ -330,8 +330,9 @@ export function winProbabilityPct(cp: i32, mate: i32, hasMate: i32): f64 {
 }
 
 /**
- * Lichess single-move accuracy percentage in [0.0, 100.0].
- * Formula: 103.1668 * exp(-0.04354 * winPctLoss) - 3.1669
+ * Single-move accuracy percentage in [0.0, 100.0].
+ * Combines logistic win-probability loss with a modest raw centipawn-loss term
+ * so large blunders remain properly penalized even in already decided positions.
  */
 export function computeMoveAccuracyPct(
   moverColor: i32,
@@ -343,17 +344,35 @@ export function computeMoveAccuracyPct(
   postHasMate: i32
 ): f64 {
   const sign: i32 = moverColor == (COLOR_WHITE as i32) ? 1 : -1;
-  const winBefore = winProbabilityPct(preWhiteCp * sign, preWhiteMate * sign, preHasMate);
-  const winAfter = winProbabilityPct(postWhiteCp * sign, postWhiteMate * sign, postHasMate);
-  const diff = winBefore > winAfter ? winBefore - winAfter : 0.0;
-  const acc = 103.1668 * Math.exp(-0.04354 * diff) - 3.1669;
+  const preCp = preWhiteCp * sign;
+  const postCp = postWhiteCp * sign;
+  const preMate = preWhiteMate * sign;
+  const postMate = postWhiteMate * sign;
+
+  const winBefore = winProbabilityPct(preCp, preMate, preHasMate);
+  const winAfter = winProbabilityPct(postCp, postMate, postHasMate);
+  const wpLoss = winBefore > winAfter ? winBefore - winAfter : 0.0;
+
+  let effPreCp: f64 = preHasMate != 0 ? (preMate > 0 ? 1500.0 : -1500.0) : (preCp as f64);
+  if (effPreCp > 1500.0) effPreCp = 1500.0;
+  else if (effPreCp < -1500.0) effPreCp = -1500.0;
+
+  let effPostCp: f64 = postHasMate != 0 ? (postMate > 0 ? 1500.0 : -1500.0) : (postCp as f64);
+  if (effPostCp > 1500.0) effPostCp = 1500.0;
+  else if (effPostCp < -1500.0) effPostCp = -1500.0;
+
+  const cpLoss = effPreCp > effPostCp ? effPreCp - effPostCp : 0.0;
+  const cpPenalty = cpLoss > 40.0 ? (cpLoss - 40.0) * 0.018 : 0.0;
+  const effLoss = wpLoss + cpPenalty;
+
+  const acc = 103.1668 * Math.exp(-0.048 * effLoss) - 3.1669;
   if (acc < 0.0) return 0.0;
   if (acc > 100.0) return 100.0;
   return acc;
 }
 
 /**
- * Classifies a move using Lichess Expected Points / Win-Probability loss thresholds,
+ * Classifies a move using win-probability loss thresholds,
  * MultiPV 2nd-best move gap detection ("Genial"), and bitboard SEE sacrifice detection ("Brillante").
  */
 export function classifyMoveWasm(
